@@ -62,6 +62,9 @@ function activateVsCode() {
 }
 
 app.whenReady().then(async () => {
+  // Dev host (Electron chạy thẳng từ forge start) không có LSUIElement trong
+  // Info.plist → ẩn Dock runtime để giống bản packaged: không icon trên Dock.
+  if (process.platform === "darwin") app.dock?.hide();
   win = createOverlayWindow(path.join(__dirname, "preload.js"));
   loadRenderer(win);
   win.on("resized", notifyGeometry);

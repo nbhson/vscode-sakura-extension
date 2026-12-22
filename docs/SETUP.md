@@ -80,6 +80,8 @@ cd apps/vscode-extension && npx @vscode/vsce package --no-dependencies --allow-m
 
 **Hành vi sau cài (restart VS Code 1 lần):**
 - `onStartupFinished` → extension tự spawn app trong `/Applications` (hoặc `codePet.companion.path`)
+- App là **agent** (`LSUIElement` + `app.dock.hide()`): không có icon trên Dock, không có
+  menu bar, không hiện trong Cmd+Tab — chỉ là lớp overlay vô hình bên trên VS Code
 - `codePet.followVsCodeFocus=true` (mặc định) → pet **chỉ hiện khi VS Code focused**, ẩn sau 1.5s khi sang app khác
 - Đóng VS Code → `deactivate` → `companion.quit` → app tắt theo. Không còn tiến trình nền.
 - Muốn pet desktop thuần (luôn hiện): tắt `followVsCodeFocus`.

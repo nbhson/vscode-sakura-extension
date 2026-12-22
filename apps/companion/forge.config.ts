@@ -8,6 +8,8 @@ const config: ForgeConfig = {
   packagerConfig: {
     name: "CodePet Companion",
     asar: true,
+    // Agent app: không icon Dock, không menu bar — pet chỉ "sống" cùng VS Code.
+    extendInfo: { LSUIElement: true },
   },
   rebuildConfig: {},
   makers: [new MakerSquirrel({}), new MakerZIP({}, ["darwin"])],
