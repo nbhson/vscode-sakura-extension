@@ -313,9 +313,26 @@ function keepLargestBlob(img) {
   return img;
 }
 
-/** Full pipeline cho 1 ảnh tile/frame: flood → xoá bóng đế chân → flood lại → giữ thân chính. */
+/** Đục thủng 3 dòng đáy bbox — phá "sàn" tối nối chân AI vẽ, vốn nhốt trắng giữa 2 chân
+ *  khỏi flood-fill từ biên. Cut 3px đế giày không ai nhìn thấy. */
+function punchFloor(img) {
+  const bb = bbox(img);
+  if (!bb) return img;
+  for (let y = Math.max(0, bb.y1 - 3); y < bb.y1; y++)
+    for (let x = bb.x0; x < bb.x1; x++) {
+      const i = at(img, x, y);
+      // trắng hoá RGB để flood-fill lần 2 luồn qua được (nó chỉ đi qua pixel gần-trắng)
+      img.px[i] = img.px[i + 1] = img.px[i + 2] = 255;
+      img.px[i + 3] = 0;
+    }
+  return img;
+}
+
+/** Full pipeline: flood → xoá bóng xám → đục sàn → flood lại (vào được khe chân) → giữ thân. */
 function stage(img) {
-  return keepLargestBlob(removeBackground(removeFootShadow(removeBackground(img))));
+  return keepLargestBlob(
+    removeBackground(punchFloor(removeFootShadow(removeBackground(img)))),
+  );
 }
 
 // ================= 1) idle-walk sheet =================
