@@ -19,6 +19,18 @@ type Log = (m: string) => void;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
+ * Extension host là Electron → env có ELECTRON_RUN_AS_NODE=1; nếu con kế thừa,
+ * binary Electron chạy như Node thường và crash ngay (root cause "did not come up").
+ * VSCODE_* cũng vô nghĩa với app ngoài → strip luôn.
+ */
+function cleanEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  for (const k of Object.keys(env)) if (k.startsWith("VSCODE_")) delete env[k];
+  return env;
+}
+
+/**
  * Lifecycle of the Electron Companion from inside VS Code (ARCHITECTURE.md §3.1):
  * read ~/.codepet/port.json → connect → hello handshake → heartbeat;
  * if absent, spawn (dev: pnpm workspace / prod: installed app), poll, retry ≤3.
@@ -54,7 +66,7 @@ export class CompanionManager {
     this.portFile = this.readPortFile();
     if (this.portFile && (await this.tryConnect())) return true;
     this.spawnCompanion();
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 30; i++) {
       await sleep(500);
       const pf = this.readPortFile();
       if (pf) {
@@ -62,7 +74,8 @@ export class CompanionManager {
         if (await this.tryConnect()) return true;
       }
     }
-    this.log("Companion did not come up within 10s.");
+    this.log("Companion did not come up within 15s.");
+    this.scheduleReconnect(); // retry nền — cold-start chậm vẫn cứu được
     return false;
   }
 
@@ -108,6 +121,7 @@ export class CompanionManager {
         cwd: repoRoot,
         detached: true,
         stdio: "ignore",
+        env: cleanEnv(),
       })
         .on("error", (e) => {
           this.log(`spawn failed: ${e.message}`);
@@ -147,8 +161,9 @@ export class CompanionManager {
       done();
       return;
     }
-    spawn(bin, [], { detached: true, stdio: "ignore" })
+    spawn(bin, [], { detached: true, stdio: "ignore", env: cleanEnv() })
       .on("error", (e) => this.log(`spawn failed: ${e.message}`))
+      .on("spawn", () => this.log("companion spawned ✓"))
       .unref();
     done();
   }
