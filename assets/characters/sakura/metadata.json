@@ -1,0 +1,133 @@
+{
+  "name": "sakura",
+  "cell": {
+    "w": 64,
+    "h": 64
+  },
+  "anchor": {
+    "x": 32,
+    "y": 64
+  },
+  "flipX": true,
+  "states": {
+    "idle": {
+      "sheet": "sakura-idle.png",
+      "fps": 6,
+      "loop": true,
+      "frames": 8
+    },
+    "walk": {
+      "sheet": "sakura-walk.png",
+      "fps": 10,
+      "loop": true,
+      "frames": 8,
+      "mirrorFrameMap": [
+        7,
+        6,
+        5,
+        4,
+        3,
+        2,
+        1,
+        0
+      ]
+    },
+    "run": {
+      "sheet": "sakura-run.png",
+      "fps": 16,
+      "loop": true,
+      "frames": 8,
+      "mirrorFrameMap": [
+        7,
+        6,
+        5,
+        4,
+        3,
+        2,
+        1,
+        0
+      ]
+    },
+    "jump": {
+      "sheet": "sakura-jump.png",
+      "fps": 14,
+      "loop": false,
+      "frames": 6,
+      "next": "idle"
+    },
+    "work": {
+      "sheet": "sakura-work.png",
+      "fps": 8,
+      "loop": true,
+      "frames": 8
+    },
+    "sleep": {
+      "sheet": "sakura-sleep.png",
+      "fps": 3,
+      "loop": true,
+      "frames": 8
+    },
+    "confused": {
+      "sheet": "sakura-confused.png",
+      "fps": 8,
+      "loop": true,
+      "frames": 8
+    },
+    "celebrate": {
+      "sheet": "sakura-celebrate.png",
+      "fps": 14,
+      "loop": false,
+      "frames": 8,
+      "next": "idle"
+    },
+    "dragged": {
+      "sheet": "sakura-dragged.png",
+      "fps": 6,
+      "loop": true,
+      "frames": 8
+    },
+    "petted": {
+      "sheet": "sakura-petted.png",
+      "fps": 10,
+      "loop": false,
+      "frames": 8,
+      "next": "idle"
+    }
+  },
+  "hitboxes": {
+    "head": {
+      "x": 20,
+      "y": 6,
+      "w": 24,
+      "h": 18
+    },
+    "body": {
+      "x": 18,
+      "y": 28,
+      "w": 28,
+      "h": 34
+    }
+  },
+  "mirrorFrameMap": {
+    "walk": [
+      7,
+      6,
+      5,
+      4,
+      3,
+      2,
+      1,
+      0
+    ],
+    "run": [
+      7,
+      6,
+      5,
+      4,
+      3,
+      2,
+      1,
+      0
+    ]
+  }
+}

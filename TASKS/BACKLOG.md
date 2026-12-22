@@ -41,7 +41,7 @@
 - [ ] `M3-02` SpritePlayer (accumulator time, fps, loop, next)
 - [ ] `M3-03` OffscreenCanvas pre-decode cache + nearest-neighbor draw
 - [ ] `M3-04` rAF render loop + debug HUD (`?debug=1`)
-- [ ] `M3-05` placeholder sheets (programmer art) đủ 10 states
+- [x] `M3-05` placeholder sheets (programmer art) đủ 10 states → `tools/gen-placeholder.mjs`
 - [ ] `M3-06` `tools/sprite-export.mjs` + `sprite-preview.html`
 - [ ] `M3-07` **Demo + AC checklist M3** (≥55fps, CPU <8%)
 
@@ -95,9 +95,10 @@
 
 ## Art track (song song)
 
-- [ ] `ART-01` concept + turnaround Sakura (DESIGN §1)
-- [ ] `ART-02` palette tokens 24 màu
-- [ ] `ART-03` sheet idle/walk/run thật
+- [ ] `ART-01` concept + turnaround Sakura — ⛔ BLOCKED: image models trả `Invalid credential` (cần fix key provider ảnh, hoặc user generate ngoài)
+- [ ] `ART-02` palette tokens 24 màu (theo concept được duyệt)
+- [x] `ART-03a` placeholder sheets đủ 10 states + metadata + preview (`tools/gen-placeholder.mjs`) [= M3-05]
+- [ ] `ART-03b` sheet idle/walk/run art thật (chờ ART-01)
 - [ ] `ART-04` sheets event states (work/confused/celebrate/sleep…)
 - [ ] `ART-05` petal particles + bubble skin
 

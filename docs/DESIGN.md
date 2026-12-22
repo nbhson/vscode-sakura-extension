@@ -14,13 +14,17 @@
 | Điểm nhấn | Antenna hair (ahoge) đổi theo mood; cánh hoa sakura rơi khi `celebrate` |
 | Palette | Xem §5 — thống nhất với theme light VS Code |
 
-### 1.1 Art direction — đang chờ chốt
+### 1.1 Art direction — ĐÃ CHỐT (B+C)
 
-Ảnh tham chiếu trong [`design-image/`](../design-image) (chi tiết: [`REFERENCES.md`](REFERENCES.md)):
-- **Ứng viên sprite gốc:** chibi tóc tím-cam hoodie trắng (`Y0H-qT…`) — gần concept nhất.
-- **Chuẩn state/format:** trang Codex Pet Share "Arona" (`uW_2Zo…`) — ánh xạ state:
-  `idle·walk·run·jump·celebrate(=waving)·confused(=failed)·sleep(=waiting)·work(=review)`.
-- ⚠️ TODO `ART-01`: xác nhận dùng lại sheet có sẵn hay vẽ lại Sakura bản quyền riêng.
+- **Nhân vật gốc (original)** tên Sakura, **không** dùng lại art reference (tránh bản quyền):
+  chibi 1:1, tóc gradient **sakura-pink → cream-white**, ahoge antenna, mắt tím-hồng,
+  hoodie trắng thêu hoa anh đào + quần shorts navy + giày hồng.
+- **Style** theo sát ảnh reference của user: outline plum đậm, cel-shading phẳng, palette ~24 màu, pixel-friendly.
+- **Pipeline**: AI-generated sheets (`assets/characters/sakura/`) → user review → slice/chỉnh sửa tay
+  → sprite production; engine dev song song trên placeholder (`M3-05`).
+- **Ảnh đang chờ review**: ❌ AI generate đang **BLOCKED** — cả 3 model ảnh (`muse-image-2.0`, `seedream-5.5`, `grok-imagine-image-2.0`) trả `Invalid credential`. Cần configure lại API key image provider, hoặc user tự generate ở nơi khác rồi bỏ vào `assets/characters/sakura/`.
+- ✅ **Placeholder đã xong (M3-05)**: `tools/gen-placeholder.mjs` sinh 10 sheets + `metadata.json` + `preview.html` — mở `assets/characters/sakura/preview.html` để xem.
+- Tham chiếu gốc: [`REFERENCES.md`](REFERENCES.md)
 
 **Persona (voice & tone):**
 - Ngắn, vui, không sáo rỗng. Ví dụ saved: `main.ts ✔` · build fail: `Ơ, lỗi gì kìa… 👀` · celebrate: `Yeay! Commit thôi 🌸`
