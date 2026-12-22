@@ -216,13 +216,21 @@ function bridgeGaps(img) {
 function removeFootShadow(img) {
   const bb = bbox(img);
   if (!bb) return img;
-  const cut = bb.y1 - 14;
+  const cut = bb.y1 - 20;
   for (let y = Math.max(cut, 0); y < bb.y1; y++)
     for (let x = bb.x0; x < bb.x1; x++) {
       const i = at(img, x, y);
       const r = img.px[i], g = img.px[i + 1], b = img.px[i + 2];
-      if (img.px[i + 3] > 24 && Math.abs(r - g) < 14 && Math.abs(g - b) < 14 && r > 160 && r < 244)
+      if (img.px[i + 3] <= 24) continue;
+      // trung tính TƯƠNG ĐỐI: bắt xám-tím (201,183,204) bóng đất & thảm AI vẽ;
+      // da (r-b≈59) / tóc hồng (r-b≈63) / hoodie (r>244) không lọt
+      if (Math.abs(r - g) < 32 && Math.abs(r - b) < 16 && r > 160 && r < 244) {
         img.px[i + 3] = 0;
+        continue;
+      }
+      // kem ấm nhạt (252,242,237) = viền thảm sleep: r-b 8..24 — hoodie trung tính
+      // (r-b≈0), da/tóc no màu hơn (r-b>30) nên an toàn
+      if (r >= 244 && g >= 228 && b >= 218 && r - b >= 8 && r - b <= 24) img.px[i + 3] = 0;
     }
   return img;
 }
