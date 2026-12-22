@@ -8,6 +8,8 @@
     "dev:companion": "pnpm -F @codepet/companion start",
     "dev:ext": "pnpm -F codepet-vscode-extension dev",
     "build": "pnpm -r build",
+    "package:companion": "pnpm -F @codepet/companion make",
+    "package:ext": "pnpm -F codepet-vscode-extension build && pnpm -F codepet-vscode-extension package",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "format": "prettier --write .",

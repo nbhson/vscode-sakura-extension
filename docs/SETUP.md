@@ -58,6 +58,34 @@ pnpm dev              # companion (electron forge start) + extension (watch)
 | `pnpm package:ext` | vsce package |
 | `pnpm package:companion` | forge make (theo OS hiện hành) |
 
+## Build production (chạy "bên trong VS Code" thật)
+
+Extension không tự vẽ được pet (ADR-0001) → bản production = **2 artifact**:
+
+```bash
+pnpm install && pnpm -r build
+
+# 1) Companion app → /Applications
+pnpm -F @codepet/companion make
+rm -rf "/Applications/CodePet Companion.app"
+cp -R "apps/companion/out/make/CodePet Companion-darwin-arm64/CodePet Companion.app" /Applications/
+# Windows: installer NSIS trong apps/companion/out/make/squirrel.windows/x64/*.exe
+
+# 2) Extension .vsix → cài vào VS Code
+pnpm -F codepet-vscode-extension build
+cd apps/vscode-extension && npx @vscode/vsce package --no-dependencies --allow-missing-repository
+"/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" \
+  --install-extension codepet-vscode-extension-0.1.0.vsix
+```
+
+**Hành vi sau cài (restart VS Code 1 lần):**
+- `onStartupFinished` → extension tự spawn app trong `/Applications` (hoặc `codePet.companion.path`)
+- `codePet.followVsCodeFocus=true` (mặc định) → pet **chỉ hiện khi VS Code focused**, ẩn sau 1.5s khi sang app khác
+- Đóng VS Code → `deactivate` → `companion.quit` → app tắt theo. Không còn tiến trình nền.
+- Muốn pet desktop thuần (luôn hiện): tắt `followVsCodeFocus`.
+
+> App build local chưa ký/notarize → chạy OK vì không bị Gatekeeper quarantine (tự copy, không tải về). Phát hành public cần M8 (notarytool).
+
 ## Cấu trúc repo git
 
 - Branch chính: `main` (protected, squash-merge)
