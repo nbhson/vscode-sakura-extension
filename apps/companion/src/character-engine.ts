@@ -1,27 +1,15 @@
 /**
- * Character engine (docs/DESIGN.md) — renderer-side simulation + Canvas playback.
- * Fixed-step update driven by requestAnimationFrame; sprite sheets via sprites.ts,
- * placeholder shapes until real art loads.
+ * Character engine (docs/DESIGN.md) — MỘT nhân vật Sakura.
+ * Canvas playback của sprite sheets thật (sprites.ts), easing movement,
+ * jump/throw physics, click/drag interaction, speech bubbles, protocol plugins.
  */
 import type { AnyMsg, CharacterStateId } from "@codepet/shared";
-import {
-  BAND_HEIGHT,
-  WALK_TO_RUN_THRESHOLD,
-  clampMbX,
-  computeCeil,
-  mbAnchorX,
-} from "./layout";
+import { BAND_HEIGHT, clampMbX, computeCeil } from "./layout";
 import { frameAt, getSheet, hasRealSprites } from "./sprites";
 
 export type Side = "left" | "right";
 
-export interface VsCodeInfo {
-  focused: boolean;
-  width: number; // VS Code window width (0 = unknown → band width)
-}
-
 interface Body {
-  name: "sakura" | "mb";
   x: number;
   y: number;
   vx: number;
@@ -35,11 +23,12 @@ interface Body {
   bounceUntil: number;
 }
 
-const SPEED_WALK = 60;
-const SPEED_RUN = 220;
+const SPEED_WALK = 55;
+const SPEED_RUN = 210;
 const GRAVITY = 2600;
 const PET_DURATION = 2.5;
-const HOVER_PAD = 10;
+const HOVER_PAD = 8;
+const ACCEL = 8; // vx ramp (giây⁻¹) — hết kiểu "trượt băng"
 
 const SPEECH: Record<"vi" | "en", Record<string, string[]>> = {
   vi: {
@@ -50,6 +39,7 @@ const SPEECH: Record<"vi" | "en", Record<string, string[]>> = {
     petted: ["Hihi, ngứa~ 💗", "Pet nữa đi mà!"],
     saved: ["Save rồi, neat!"],
     bored: ["Buồn ngủ quá… 💤"],
+    poke: ["Ủa? Gọi mình hả~"],
   },
   en: {
     build_ok: ["Build passed! 🎉", "All green — ship it!"],
@@ -59,12 +49,12 @@ const SPEECH: Record<"vi" | "en", Record<string, string[]>> = {
     petted: ["Hehe, tickle~ 💗", "More pets please!"],
     saved: ["Saved, neat!"],
     bored: ["So sleepy… 💤"],
+    poke: ["Hm? You called me~"],
   },
 };
 
 export class CharacterEngine {
   private sakura: Body;
-  private mb: Body;
   private ceil = 0;
   private clock = 0;
   private speech: { text: string; until: number } | null = null;
@@ -72,10 +62,8 @@ export class CharacterEngine {
   private size: "sm" | "md" | "lg" = "md";
   private speed: "calm" | "normal" = "normal";
   private visible = true;
-  private hover: "sakura" | "mb" | null = null;
-  private vsCode: VsCodeInfo = { focused: false, width: 0 };
+  private interactive = false;
   private drag: {
-    body: Body;
     sx: number;
     sy: number;
     lx: number;
@@ -84,33 +72,26 @@ export class CharacterEngine {
     dx: number;
     dy: number;
   } | null = null;
-  private interactive = false;
 
   constructor(
     private canvas: HTMLCanvasElement,
     private bandWidth: number,
   ) {
-    this.resize();
-    this.sakura = this.makeBody("sakura", bandWidth * 0.35, "right");
-    this.mb = this.makeBody("mb", this.anchorX(), "left");
-    this.bindPointer();
-  }
-
-  private makeBody(name: Body["name"], x: number, side: Side): Body {
-    return {
-      name,
-      x,
+    this.sakura = {
+      x: bandWidth * 0.4,
       y: 0,
       vx: 0,
       vy: 0,
-      side,
-      state: name === "mb" ? "sleep" : "idle",
-      timer: 3,
+      side: "right",
+      state: "idle",
+      timer: 2,
       cooldown: 0,
       ground: true,
       dragging: false,
       bounceUntil: 0,
     };
+    this.resize();
+    this.bindPointer();
   }
 
   private cell(): number {
@@ -128,19 +109,13 @@ export class CharacterEngine {
     this.ceil = computeCeil(this.bandWidth, this.cssHeight());
   }
 
-  /** MB anchor: right edge, inset from window edge per DESIGN.md §3. */
-  private anchorX(): number {
-    return mbAnchorX(this.bandWidth, this.cell(), this.vsCode.width || this.bandWidth, false);
-  }
-
-  // ---------------- public API ----------------
-
   setBandWidth(w: number): void {
     this.bandWidth = w;
     this.resize();
-    this.mb.x = clampMbX(this.anchorX(), w, this.cell());
     this.sakura.x = clampMbX(this.sakura.x, w, this.cell());
   }
+
+  // ---------------- protocol ----------------
 
   onEvent(m: AnyMsg): void {
     switch (m.type) {
@@ -158,14 +133,8 @@ export class CharacterEngine {
         if (Math.random() < 0.25) this.say(this.pick("saved"));
         this.react("work", null, 4);
         break;
-      case "focus.changed":
-        this.vsCode.focused = m.payload.focused;
-        if (!m.payload.focused && this.mb.state === "sleep" === false) {
-          /* VS Code lost focus → MB free to wander (handled in mbAI) */
-        }
-        break;
       case "command.state":
-        this.setState(this.sakura, m.payload.state, m.payload.force ?? false);
+        this.setState(m.payload.state, m.payload.force ?? false);
         break;
       case "command.emote":
         this.emote(m.payload.emote);
@@ -180,11 +149,10 @@ export class CharacterEngine {
         this.setVisible(m.payload.visible);
         break;
       case "command.mood":
-        this.setState(this.sakura, m.payload.mood === "sad" ? "confused" : "idle", true);
+        this.setState(m.payload.mood === "sad" ? "confused" : "idle", true);
         break;
       case "idle.tick":
-        if (m.payload.seconds > 300 && this.sakura.state === "idle")
-          this.setState(this.sakura, "sleep");
+        if (m.payload.seconds > 300 && this.sakura.state === "idle") this.setState("sleep");
         break;
       default:
         break;
@@ -192,7 +160,7 @@ export class CharacterEngine {
   }
 
   private react(state: CharacterStateId, speechKey: string | null, dur?: number): void {
-    this.setState(this.sakura, state, true, dur);
+    this.setState(state, true, dur);
     if (speechKey) this.say(this.pick(speechKey));
   }
 
@@ -226,12 +194,12 @@ export class CharacterEngine {
       heart: "petted",
       zzz: "sleep",
     };
-    this.setState(this.sakura, map[emote] ?? "celebrate", true);
+    this.setState(map[emote] ?? "celebrate", true);
   }
 
-  /** Called by main when the user clicked the band and VS Code was raised. */
   onPoke(): void {
-    if (this.mb.state === "sleep") this.setState(this.mb, "idle", true, 3);
+    if (this.sakura.state === "sleep") this.say(this.pick("poke"));
+    this.setState("idle", true, 2);
   }
 
   // ---------------- simulation ----------------
@@ -239,73 +207,29 @@ export class CharacterEngine {
   update(dt: number): void {
     if (!this.visible) return;
     this.clock += dt;
-    this.roamAI(this.sakura, dt);
-    this.mbAI(this.mb, dt);
-    this.physics(this.sakura, dt);
-    this.physics(this.mb, dt);
-    if (this.speech && this.clock > this.speech.until) this.speech = null;
-  }
+    const b = this.sakura;
 
-  /** Sakura wanders the whole band; pauses at random. */
-  private roamAI(b: Body, dt: number): void {
-    if (b.dragging || b.cooldown > 0) {
-      b.cooldown -= dt;
-      return;
-    }
-    b.timer -= dt;
-    if (b.timer > 0) return;
-    const r = Math.random();
-    b.side = Math.random() < 0.5 ? "left" : "right";
-    if (r < 0.3) this.setState(b, "idle", false, 2 + Math.random() * 3);
-    else if (r < 0.65) this.setState(b, "walk", false, 3 + Math.random() * 4);
-    else if (r < 0.78) this.setState(b, "run", false, 1.5 + Math.random() * 2);
-    else if (r < 0.88) this.setState(b, "jump", false, 1.2);
-    else if (r < 0.95) this.setState(b, "work", false, 6 + Math.random() * 6);
-    else this.setState(b, "sleep", false, 8 + Math.random() * 10);
-  }
+    if (!b.dragging && b.cooldown <= 0) this.roamAI(b, dt);
+    else if (b.cooldown > 0) b.cooldown -= dt;
 
-  /**
-   * MB (DESIGN.md §3): VS Code active → patrol near status bar (anchored right,
-   * inset-aware, walk → run near target). Inactive → roam like Sakura.
-   */
-  private mbAI(b: Body, dt: number): void {
-    if (b.dragging) return;
-    if (b.cooldown > 0) {
-      b.cooldown -= dt;
-      return;
-    }
-    if (this.vsCode.focused) {
-      const target = this.anchorX();
-      const dist = target - b.x;
-      if (Math.abs(dist) < WALK_TO_RUN_THRESHOLD) {
-        if (b.state !== "idle") this.setState(b, "idle", false, 2 + Math.random() * 5);
-        return;
-      }
-      const st: CharacterStateId = Math.abs(dist) < 160 ? "walk" : "run";
-      const toward: Side = dist > 0 ? "right" : "left";
-      if (b.state !== st || b.side !== toward) this.setState(b, st, false, 4);
-      b.side = toward;
-    } else {
-      this.roamAI(b, dt);
-    }
-  }
-
-  private physics(b: Body, dt: number): void {
-    if (b.dragging) return;
-    const cell = this.cell();
-
-    b.vx =
+    // easing vận tốc — đi/dừng từ từ
+    const target =
       b.state === "walk"
         ? SPEED_WALK * (this.speed === "calm" ? 0.6 : 1) * (b.side === "right" ? 1 : -1)
         : b.state === "run"
           ? SPEED_RUN * (this.speed === "calm" ? 0.7 : 1) * (b.side === "right" ? 1 : -1)
           : 0;
+    b.vx += (target - b.vx) * Math.min(1, dt * ACCEL);
+    if (Math.abs(b.vx) < 2) b.vx = 0;
+    const cell = this.cell();
     b.x = clampMbX(b.x + b.vx * dt, this.bandWidth, cell);
 
-    // bounce at band edges while roaming
+    // quay đầu tại mép + khựng nhẹ (tự nhiên hơn bật ngược tức thì)
     if ((b.x <= 0 && b.vx < 0) || (b.x >= this.bandWidth - cell && b.vx > 0)) {
       if (b.state === "walk" || b.state === "run") {
+        b.vx = 0;
         b.side = b.side === "right" ? "left" : "right";
+        b.cooldown = 0.25;
         b.timer = Math.max(b.timer, 1.5);
       }
     }
@@ -320,22 +244,33 @@ export class CharacterEngine {
       if (b.y === 0) {
         b.ground = true;
         b.vy = 0;
-        if (b.state === "jump" || b.state === "dragged") this.setState(b, "idle", false, 2);
+        if (b.state === "jump" || b.state === "dragged") this.setState("idle", false, 2);
       }
     }
+    if (this.speech && this.clock > this.speech.until) this.speech = null;
   }
 
-  private setState(
-    b: Body,
-    next: CharacterStateId,
-    force = false,
-    duration?: number,
-  ): void {
+  /** Weighted-random roaming. */
+  private roamAI(b: Body, dt: number): void {
+    b.timer -= dt;
+    if (b.timer > 0) return;
+    const r = Math.random();
+    b.side = Math.random() < 0.5 ? "left" : "right";
+    if (r < 0.3) this.setState("idle", false, 2 + Math.random() * 3);
+    else if (r < 0.62) this.setState("walk", false, 3 + Math.random() * 4);
+    else if (r < 0.74) this.setState("run", false, 1.5 + Math.random() * 2);
+    else if (r < 0.83) this.setState("jump", false, 1.2);
+    else if (r < 0.92) this.setState("work", false, 6 + Math.random() * 6);
+    else this.setState("sleep", false, 8 + Math.random() * 10);
+  }
+
+  private setState(next: CharacterStateId, force = false, duration?: number): void {
+    const b = this.sakura;
     if (b.state === next && !force) return;
     const prev = b.state;
     b.state = next;
     b.timer = duration ?? defaultDuration(next);
-    b.cooldown = 0.35;
+    b.cooldown = 0.3;
     if (next === "petted") b.bounceUntil = this.clock + PET_DURATION;
     window.codepet?.sendInteraction("interaction.stateChanged", {
       from: prev,
@@ -349,21 +284,13 @@ export class CharacterEngine {
     return pool[Math.floor(Math.random() * pool.length)] ?? "";
   }
 
-  // ---------------- pointer interaction (M4) ----------------
+  // ---------------- pointer ----------------
 
-  private bodyRect(b: Body) {
+  private hitAt(x: number, y: number): boolean {
     const cell = this.cell();
-    const h = this.cssHeight();
-    return { x: b.x, y: h - b.y - cell, w: cell, h: cell };
-  }
-
-  private hitAt(x: number, y: number): Body | null {
-    for (const b of [this.sakura, this.mb]) {
-      const r = this.bodyRect(b);
-      if (x >= r.x - HOVER_PAD && x <= r.x + r.w + HOVER_PAD && y >= r.y - HOVER_PAD && y <= r.y + r.h + HOVER_PAD)
-        return b;
-    }
-    return null;
+    const b = this.sakura;
+    const top = this.cssHeight() - b.y - cell;
+    return x >= b.x - HOVER_PAD && x <= b.x + cell + HOVER_PAD && y >= top - HOVER_PAD && y <= top + cell + HOVER_PAD;
   }
 
   private setInteractive(on: boolean): void {
@@ -375,75 +302,65 @@ export class CharacterEngine {
   private bindPointer(): void {
     const el = this.canvas;
 
-    // While click-through, forwarded moves still arrive → toggle interactivity on hover.
     el.addEventListener("pointermove", (e) => {
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       const d = this.drag;
       if (!d) {
-        this.hover = this.hitAt(x, y)?.name ?? null;
-        this.setInteractive(this.hover !== null);
+        this.setInteractive(this.hitAt(x, y));
         return;
       }
       if (Math.abs(x - d.sx) + Math.abs(y - d.sy) > 6) d.moved = true;
       if (!d.moved) return;
       const cell = this.cell();
       const H = this.cssHeight();
-      const now = performance.now();
-      const dt = Math.max(16, now - d.lt) / 1000;
-      const nx = clampMbX(x - d.dx, this.bandWidth, cell);
-      const ny = Math.max(0, Math.min(H - cell - this.ceil, H - y - d.dy));
-      d.body.vx = (nx - d.body.x) / dt;
-      d.body.x = nx;
-      d.body.y = ny;
-      d.body.ground = ny <= 0;
+      this.sakura.x = clampMbX(x - d.dx, this.bandWidth, cell);
+      this.sakura.y = Math.max(0, Math.min(H - cell - this.ceil, H - y - d.dy));
+      this.sakura.ground = this.sakura.y <= 0;
       d.lx = x;
-      d.lt = now;
+      d.lt = e.timeStamp;
     });
 
     el.addEventListener("pointerdown", (e) => {
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      const body = this.hitAt(x, y);
-      if (!body) {
+      if (!this.hitAt(x, y)) {
         window.codepet?.pokeVSCode();
         return;
       }
       this.setInteractive(true);
       el.setPointerCapture(e.pointerId);
+      const b = this.sakura;
       this.drag = {
-        body,
         sx: x,
         sy: y,
         lx: x,
         lt: e.timeStamp,
         moved: false,
-        dx: x - body.x,
-        dy: y - (this.cssHeight() - body.y - this.cell()),
+        dx: x - b.x,
+        dy: y - (this.cssHeight() - b.y - this.cell()),
       };
-      body.dragging = true;
-      this.setState(body, "dragged", true, 999);
+      b.dragging = true;
+      this.setState("dragged", true, 999);
     });
 
     const release = (e: PointerEvent) => {
       const d = this.drag;
       if (!d) return;
       this.drag = null;
-      d.body.dragging = false;
+      const b = this.sakura;
+      b.dragging = false;
       const rect = this.canvas.getBoundingClientRect();
       if (d.moved) {
-        // dragged & released → small hop then run off toward release direction
-        d.body.side = e.clientX - rect.left >= d.lx ? "right" : "left";
-        d.body.vy = 320;
-        d.body.ground = false;
-        this.setState(d.body, "run", true, 0.9);
+        b.side = e.clientX - rect.left >= d.lx ? "right" : "left";
+        b.vy = 320;
+        b.ground = false;
+        this.setState("run", true, 0.9);
       } else {
-        // simple click → pet reaction (hearts from Sakura; MB bounces back to status bar)
+        this.setState("petted", true, PET_DURATION);
         this.say(this.pick("petted"));
-        this.setState(this.sakura, "petted", true, PET_DURATION);
-        if (d.body.name === "mb") d.body.bounceUntil = this.clock + PET_DURATION;
         window.codepet?.sendInteraction("interaction.clicked", {
           where: "body",
           pos: { x: d.sx, y: d.sy },
@@ -453,16 +370,12 @@ export class CharacterEngine {
     };
     el.addEventListener("pointerup", release);
     el.addEventListener("pointercancel", () => {
-      if (this.drag) this.drag.body.dragging = false;
       this.drag = null;
+      this.sakura.dragging = false;
       this.setInteractive(false);
     });
-
     el.addEventListener("pointerleave", () => {
-      if (!this.drag) {
-        this.hover = null;
-        this.setInteractive(false);
-      }
+      if (!this.drag) this.setInteractive(false);
     });
   }
 
@@ -475,9 +388,7 @@ export class CharacterEngine {
     const H = this.cssHeight();
     ctx.clearRect(0, 0, this.bandWidth, H);
     if (!this.visible) return;
-
     const cell = this.cell();
-    this.drawBody(ctx, this.mb, H, cell);
     this.drawBody(ctx, this.sakura, H, cell);
     if (this.speech) this.drawBubble(ctx, this.speech.text, this.sakura, H, cell);
   }
@@ -493,46 +404,24 @@ export class CharacterEngine {
       const sh = sheet.img.naturalHeight / sheet.rows;
       const col = f % sheet.cols;
       const row = Math.floor(f / sheet.cols);
-      // bounce squash on petted
       const bounce = this.clock < b.bounceUntil ? Math.sin(this.clock * 18) * 3 : 0;
+      // bóng đổ — engine vẽ riêng, co giãn theo độ cao
+      const shadowW = cell * 0.5 * Math.max(0.4, 1 - b.y / 200);
+      ctx.fillStyle = "rgba(43,37,48,.18)";
+      ctx.beginPath();
+      ctx.ellipse(b.x + cell / 2, H - 3, shadowW / 2, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.save();
       ctx.translate(b.x + cell / 2, top + cell - bounce);
       if (facingLeft) ctx.scale(-1, 1);
-      ctx.drawImage(
-        sheet.img,
-        col * sw,
-        row * sh,
-        sw,
-        sh,
-        -cell / 2,
-        -cell + bounce,
-        cell,
-        cell,
-      );
+      ctx.drawImage(sheet.img, col * sw, row * sh, sw, sh, -cell / 2, -cell + bounce, cell, cell);
       ctx.restore();
       return;
     }
 
-    // ---------- placeholder (M1 art) ----------
-    const pink = b.name === "sakura";
-    ctx.save();
-    ctx.translate(b.x + cell / 2, top + cell / 2);
-    if (this.clock < b.bounceUntil) ctx.rotate(Math.sin(this.clock * 20) * 0.08);
-    ctx.fillStyle = pink ? "#F7B7CD" : "#2B2530";
-    ctx.strokeStyle = pink ? "#2B2530" : "#F7B7CD";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, cell * 0.38, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = pink ? "#2B2530" : "#F7B7CD";
-    for (const ex of [-1, 1]) ctx.fillRect(ex * 8 - 2, -6, 4, 8);
-    ctx.restore();
-    if (b.state === "sleep") {
-      ctx.fillStyle = "#5A5160";
-      ctx.font = `${Math.round(cell * 0.24)}px ui-monospace, monospace`;
-      ctx.fillText("z", b.x + cell * 0.78, top + cell * 0.2);
-    }
+    // fallback: pixel-chibi placeholder (mọi state đều có sheet placeholder)
+    ctx.fillStyle = "#F7B7CD";
+    ctx.fillRect(b.x, top, cell, cell);
   }
 
   private drawBubble(
@@ -556,8 +445,8 @@ export class CharacterEngine {
     ctx.fillText(text, x + 10, y + 17, w - 20);
   }
 
-  get debugBodies(): { sakura: Body; mb: Body; ceil: number } {
-    return { sakura: this.sakura, mb: this.mb, ceil: this.ceil };
+  get debugBody(): Body {
+    return this.sakura;
   }
 }
 

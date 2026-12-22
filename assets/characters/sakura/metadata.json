@@ -9,15 +9,16 @@
     "y": 64
   },
   "flipX": true,
+  "note": "AI-staged sprites (qwen-image-3.0-pro) — slice từ sprite-idle-walk + sprite-actions",
   "states": {
     "idle": {
-      "sheet": "sakura-idle.png",
-      "fps": 6,
+      "sheet": "real-idle.png",
+      "fps": 5,
       "loop": true,
       "frames": 8
     },
     "walk": {
-      "sheet": "sakura-walk.png",
+      "sheet": "real-walk.png",
       "fps": 10,
       "loop": true,
       "frames": 8,
@@ -33,101 +34,52 @@
       ]
     },
     "run": {
-      "sheet": "sakura-run.png",
-      "fps": 16,
+      "sheet": "real-run.png",
+      "fps": 1,
       "loop": true,
-      "frames": 8,
-      "mirrorFrameMap": [
-        7,
-        6,
-        5,
-        4,
-        3,
-        2,
-        1,
-        0
-      ]
+      "frames": 1
     },
     "jump": {
-      "sheet": "sakura-jump.png",
-      "fps": 14,
+      "sheet": "real-jump.png",
+      "fps": 1,
       "loop": false,
-      "frames": 6,
-      "next": "idle"
+      "frames": 1
     },
     "work": {
-      "sheet": "sakura-work.png",
-      "fps": 8,
+      "sheet": "real-work.png",
+      "fps": 1,
       "loop": true,
-      "frames": 8
+      "frames": 1
     },
     "sleep": {
-      "sheet": "sakura-sleep.png",
-      "fps": 3,
+      "sheet": "real-sleep.png",
+      "fps": 1,
       "loop": true,
-      "frames": 8
+      "frames": 1
     },
     "confused": {
-      "sheet": "sakura-confused.png",
-      "fps": 8,
+      "sheet": "real-confused.png",
+      "fps": 1,
       "loop": true,
-      "frames": 8
+      "frames": 1
     },
     "celebrate": {
-      "sheet": "sakura-celebrate.png",
-      "fps": 14,
+      "sheet": "real-celebrate.png",
+      "fps": 1,
       "loop": false,
-      "frames": 8,
-      "next": "idle"
+      "frames": 1
     },
     "dragged": {
-      "sheet": "sakura-dragged.png",
-      "fps": 6,
+      "sheet": "real-dragged.png",
+      "fps": 1,
       "loop": true,
-      "frames": 8
+      "frames": 1
     },
     "petted": {
-      "sheet": "sakura-petted.png",
-      "fps": 10,
+      "sheet": "real-petted.png",
+      "fps": 1,
       "loop": false,
-      "frames": 8,
-      "next": "idle"
+      "frames": 1
     }
-  },
-  "hitboxes": {
-    "head": {
-      "x": 20,
-      "y": 6,
-      "w": 24,
-      "h": 18
-    },
-    "body": {
-      "x": 18,
-      "y": 28,
-      "w": 28,
-      "h": 34
-    }
-  },
-  "mirrorFrameMap": {
-    "walk": [
-      7,
-      6,
-      5,
-      4,
-      3,
-      2,
-      1,
-      0
-    ],
-    "run": [
-      7,
-      6,
-      5,
-      4,
-      3,
-      2,
-      1,
-      0
-    ]
   }
 }

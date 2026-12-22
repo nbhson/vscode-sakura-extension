@@ -1,0 +1,365 @@
+#!/usr/bin/env node
+// tools/stage-sprites.mjs
+// Slice ảnh AI đã duyệt thành sprite sheets 64px-cell + metadata.json THẬT (ART-03b→04).
+// - sprite-idle-walk.png : row1 = idle 6f, row2 = walk 8f (separator xanh nhạt, số frame trên đầu)
+// - sprite-actions.png   : grid 3×3 key pose, label monospace dưới mỗi tile
+// Pipeline: decode → crop label → flood-fill nền trắng → bbox → nearest-scale → strip → encode.
+// Chạy: node tools/stage-sprites.mjs
+
+import { inflateSync, deflateSync } from "node:zlib";
+import { readFileSync, writeFileSync, copyFileSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const DIR = join(ROOT, "assets", "characters", "sakura");
+const CELL = 64;
+const PAD = 2; // chừa lề trong cell
+
+// ---------------- PNG decode ----------------
+function decodePNG(file) {
+  const buf = readFileSync(file);
+  let pos = 8;
+  let w = 0, h = 0, channels = 0;
+  const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.toString("ascii", pos + 4, pos + 8);
+    const data = buf.subarray(pos + 8, pos + 8 + len);
+    if (type === "IHDR") {
+      w = data.readUInt32BE(0);
+      h = data.readUInt32BE(4);
+      const depth = data[8], color = data[9], interlace = data[12];
+      if (depth !== 8 || interlace !== 0) throw new Error(`${file}: depth=${depth} interlace=${interlace}`);
+      channels = color === 6 ? 4 : color === 2 ? 3 : 0;
+      if (!channels) throw new Error(`${file}: color type ${color} unsupported`);
+    } else if (type === "IDAT") idat.push(data);
+    else if (type === "IEND") break;
+    pos += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = w * channels;
+  const px = new Uint8ClampedArray(w * h * 4);
+  let prev = new Uint8Array(stride);
+  let o = 0;
+  for (let y = 0; y < h; y++) {
+    const filter = raw[o++];
+    const line = raw.subarray(o, o + stride);
+    o += stride;
+    const cur = new Uint8Array(stride);
+    for (let x = 0; x < stride; x++) {
+      const a = x >= channels ? cur[x - channels] : 0;
+      const b = prev[x];
+      const c = x >= channels ? prev[x - channels] : 0;
+      let v = line[x];
+      if (filter === 1) v += a;
+      else if (filter === 2) v += b;
+      else if (filter === 3) v += (a + b) >> 1;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+        v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      cur[x] = v & 0xff;
+    }
+    for (let x = 0; x < w; x++) {
+      const i = x * channels;
+      const j = (y * w + x) * 4;
+      px[j] = cur[i];
+      px[j + 1] = cur[i + 1];
+      px[j + 2] = cur[i + 2];
+      px[j + 3] = channels === 4 ? cur[i + 3] : 255;
+    }
+    prev = cur;
+  }
+  return { w, h, px };
+}
+
+// ---------------- PNG encode ----------------
+function crc32(buf) {
+  const t = (crc32.t ||= Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  }));
+  let c = 0xffffffff;
+  for (const b of buf) c = t[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function chunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const td = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(td));
+  return Buffer.concat([len, td, crc]);
+}
+function encodePNG(w, h, rgba) {
+  const raw = Buffer.alloc(h * (1 + w * 4));
+  for (let y = 0; y < h; y++) {
+    Buffer.from(rgba.buffer, rgba.byteOffset + y * w * 4, w * 4).copy(raw, y * (1 + w * 4) + 1);
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+// ---------------- helpers ----------------
+const at = (img, x, y) => (y * img.w + x) * 4;
+// nền = trắng tinh (255). Ngưỡng cao để KHÔNG ăn trúng ngọn tóc cream / hoodie trắng.
+const nearWhite = (img, x, y, thr = 248) => {
+  const i = at(img, x, y);
+  return img.px[i] > thr && img.px[i + 1] > thr && img.px[i + 2] > thr;
+};
+const isGreenish = (img, x, y) => {
+  const i = at(img, x, y);
+  const [r, g, b] = [img.px[i], img.px[i + 1], img.px[i + 2]];
+  return g > 170 && g > r + 6 && g > b + 6;
+};
+
+/** Crop vùng [x0,y0,x1,y1) thành image mới. */
+function crop(img, x0, y0, x1, y1) {
+  const w = x1 - x0, h = y1 - y0;
+  const px = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const s = at(img, x0 + x, y0 + y);
+      const d = (y * w + x) * 4;
+      px[d] = img.px[s]; px[d + 1] = img.px[s + 1]; px[d + 2] = img.px[s + 2]; px[d + 3] = img.px[s + 3];
+    }
+  }
+  return { w, h, px };
+}
+
+/** Flood-fill từ biên các pixel gần trắng → alpha 0. Giữ trắng_inside (hoodie). */
+function removeBackground(img) {
+  const seen = new Uint8Array(img.w * img.h);
+  const stack = [];
+  const push = (x, y) => {
+    if (x < 0 || y < 0 || x >= img.w || y >= img.h) return;
+    const k = y * img.w + x;
+    if (seen[k] || !nearWhite(img, x, y)) return;
+    seen[k] = 1;
+    stack.push(k);
+  };
+  for (let x = 0; x < img.w; x++) { push(x, 0); push(x, img.h - 1); }
+  for (let y = 0; y < img.h; y++) { push(0, y); push(img.w - 1, y); }
+  while (stack.length) {
+    const k = stack.pop();
+    const x = k % img.w, y = (k / img.w) | 0;
+    img.px[k * 4 + 3] = 0;
+    push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
+  }
+  // anti-halo: pixel sát nền trong suốt mà gần-trắng → mờ dần
+  for (let y = 0; y < img.h; y++) {
+    for (let x = 0; x < img.w; x++) {
+      const i = at(img, x, y);
+      if (img.px[i + 3] === 0) continue;
+      if (!nearWhite(img, x, y, 246)) continue;
+      let touch = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < img.w && ny < img.h && img.px[at(img, nx, ny) + 3] === 0) touch++;
+      }
+      if (touch >= 2) img.px[i + 3] = 90;
+    }
+  }
+  return img;
+}
+
+/** Hồi sinh các mảnh nhỏ bị flood-fill cắt rời (ngọn ahoge): không-trắng, cách body ≤5px. */
+function bridgeGaps(img) {
+  const n = img.w * img.h;
+  const opaque = new Uint8Array(n);
+  const cand = new Uint8Array(n);
+  for (let k = 0; k < n; k++) {
+    const a = img.px[k * 4 + 3];
+    if (a > 24) opaque[k] = 1;
+    else {
+      const r = img.px[k * 4], g = img.px[k * 4 + 1], b = img.px[k * 4 + 2];
+      if (!(r > 240 && g > 240 && b > 240)) cand[k] = 1; // từng là nét vẽ (không phải nền trắng)
+    }
+  }
+  let front = Uint8Array.from(opaque);
+  for (let iter = 0; iter < 5; iter++) {
+    const next = Uint8Array.from(front);
+    for (let y = 0; y < img.h; y++)
+      for (let x = 0; x < img.w; x++) {
+        const k = y * img.w + x;
+        if (!front[k]) continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && ny >= 0 && nx < img.w && ny < img.h) next[ny * img.w + nx] = 1;
+        }
+      }
+    front = next;
+  }
+  for (let k = 0; k < n; k++) {
+    if (cand[k] && front[k]) {
+      // khôi phục từ chính nó (màu gốc vẫn còn trong px, chỉ alpha=0)
+      img.px[k * 4 + 3] = 255;
+    }
+  }
+  return img;
+}
+
+/** Bounding box các pixel còn alpha. */
+function bbox(img) {
+  let x0 = img.w, y0 = img.h, x1 = -1, y1 = -1;
+  for (let y = 0; y < img.h; y++)
+    for (let x = 0; x < img.w; x++)
+      if (img.px[at(img, x, y) + 3] > 24) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+  if (x1 < 0) return null;
+  return { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+}
+
+/** Nearest-neighbor scale vào cell 64, anchor đáy-giữa. */
+function toCell(img) {
+  const bb = bbox(img);
+  const out = new Uint8ClampedArray(CELL * CELL * 4);
+  if (!bb) return out;
+  const sw = bb.x1 - bb.x0, sh = bb.y1 - bb.y0;
+  const scale = Math.min((CELL - PAD * 2) / sw, (CELL - PAD) / sh);
+  const dw = Math.max(1, Math.round(sw * scale));
+  const dh = Math.max(1, Math.round(sh * scale));
+  const ox = Math.round((CELL - dw) / 2);
+  const oy = CELL - dh; // chân sát đáy cell
+  for (let y = 0; y < dh; y++) {
+    const sy = bb.y0 + Math.floor((y / dh) * sh);
+    for (let x = 0; x < dw; x++) {
+      const sx = bb.x0 + Math.floor((x / dw) * sw);
+      const s = at(img, sx, sy);
+      const d = ((oy + y) * CELL + (ox + x)) * 4;
+      out[d] = img.px[s]; out[d + 1] = img.px[s + 1];
+      out[d + 2] = img.px[s + 2]; out[d + 3] = img.px[s + 3];
+    }
+  }
+  return out;
+}
+
+/** Ghép các cell [Uint8ClampedArray] thành strip, ghi PNG. */
+function writeStrip(file, cells) {
+  const w = cells.length * CELL, h = CELL;
+  const px = new Uint8ClampedArray(w * h * 4);
+  cells.forEach((c, i) => {
+    for (let y = 0; y < CELL; y++) {
+      for (let x = 0; x < CELL; x++) {
+        const s = (y * CELL + x) * 4;
+        const d = (y * w + i * CELL + x) * 4;
+        px[d] = c[s]; px[d + 1] = c[s + 1]; px[d + 2] = c[s + 2]; px[d + 3] = c[s + 3];
+      }
+    }
+  });
+  writeFileSync(file, encodePNG(w, h, px));
+  console.log(`${file.replace(DIR + "/", "")}  ${cells.length}f`);
+}
+
+// ================= 1) idle-walk sheet =================
+const iw = decodePNG(join(DIR, "sprite-idle-walk.png"));
+const rowH = Math.floor(iw.h / 2);
+
+function splitRow(y0, y1, expected) {
+  // cột "trống" = ≥94% pixel gần-trắng HOẶC xanh-separator
+  const emptyCols = [];
+  for (let x = 0; x < iw.w; x++) {
+    let light = 0, total = 0;
+    for (let y = y0; y < y1; y += 4) {
+      total++;
+      if (nearWhite(iw, x, y, 240) || isGreenish(iw, x, y)) light++;
+    }
+    emptyCols.push(light / total > 0.94);
+  }
+  const segs = [];
+  let s = -1;
+  for (let x = 0; x <= iw.w; x++) {
+    const empty = x === iw.w || emptyCols[x];
+    if (!empty && s < 0) s = x;
+    if (empty && s >= 0) {
+      if (x - s > 40) segs.push([s, x]);
+      s = -1;
+    }
+  }
+  // merge các mảnh rất sát (vụn <25px gap) — frame thật cách nhau bởi separator rộng
+  const merged = [];
+  for (const s of segs) {
+    const last = merged[merged.length - 1];
+    if (last && s[0] - last[1] < 25) last[1] = s[1];
+    else merged.push([...s]);
+  }
+  if (merged.length !== expected)
+    console.warn(`  ℹ row ${y0}: ${merged.length} segment (prompt yêu cầu ${expected}) — dùng hết`);
+  return merged;
+}
+
+// crop 13% đầu row (số frame nhỏ màu đỏ) + 8% cuối (label "idle"/"walk")
+const idleSegs = splitRow(Math.round(rowH * 0.13), Math.round(rowH * 0.92), 6);
+const walkSegs = splitRow(rowH + Math.round(rowH * 0.13), iw.h - Math.round(rowH * 0.06), 8);
+
+const idleCells = idleSegs.map(([x0, x1]) => toCell(removeBackground(crop(iw, x0, Math.round(rowH * 0.13), x1, Math.round(rowH * 0.92)))));
+const walkCells = walkSegs.map(([x0, x1]) => toCell(removeBackground(crop(iw, x0, rowH + Math.round(rowH * 0.13), x1, iw.h - Math.round(rowH * 0.06)))));
+
+writeStrip(join(DIR, "real-idle.png"), idleCells);
+writeStrip(join(DIR, "real-walk.png"), walkCells);
+
+// ================= 2) actions grid 3×3 =================
+const ac = decodePNG(join(DIR, "sprite-actions.png"));
+const TW = ac.w / 3, TH = ac.h / 3;
+const tiles = [];
+for (let r = 0; r < 3; r++)
+  for (let c = 0; c < 3; c++) {
+    const x0 = Math.round(c * TW + TW * 0.02), x1 = Math.round((c + 1) * TW - TW * 0.02);
+    const y0 = Math.round(r * TH + TH * 0.04), y1 = Math.round((r + 1) * TH - TH * 0.13); // cắt grid-line trên + label dưới
+    tiles.push(toCell(removeBackground(crop(ac, x0, y0, x1, y1))));
+  }
+// thứ tự tile theo prompt: 0 idle,1 run right,2 run left,3 waving,4 jumping,5 failed,6 waiting,7 sleeping,8 working
+const map = {
+  run: 1,
+  celebrate: 3,
+  jump: 4,
+  confused: 5,
+  sleep: 7,
+  work: 8,
+  dragged: 4, // tạm: pose co chân trông như đang bị nhấc
+  petted: 3, // tạm: vẫy tay happy
+};
+for (const [state, tile] of Object.entries(map)) writeStrip(join(DIR, `real-${state}.png`), [tiles[tile]]);
+
+// ================= 3) metadata =================
+if (existsSync(join(DIR, "metadata.json"))) {
+  copyFileSync(join(DIR, "metadata.json"), join(DIR, "metadata-placeholder.json"));
+}
+const meta = {
+  name: "sakura",
+  cell: { w: CELL, h: CELL },
+  anchor: { x: 32, y: 64 },
+  flipX: true,
+  note: "AI-staged sprites (qwen-image-3.0-pro) — slice từ sprite-idle-walk + sprite-actions",
+  states: {
+    idle: { sheet: "real-idle.png", fps: 5, loop: true, frames: idleCells.length },
+    walk: {
+      sheet: "real-walk.png", fps: 10, loop: true, frames: walkCells.length,
+      mirrorFrameMap: Array.from({ length: walkCells.length }, (_, i) => walkCells.length - 1 - i),
+    },
+    run: { sheet: "real-run.png", fps: 1, loop: true, frames: 1 },
+    jump: { sheet: "real-jump.png", fps: 1, loop: false, frames: 1 },
+    work: { sheet: "real-work.png", fps: 1, loop: true, frames: 1 },
+    sleep: { sheet: "real-sleep.png", fps: 1, loop: true, frames: 1 },
+    confused: { sheet: "real-confused.png", fps: 1, loop: true, frames: 1 },
+    celebrate: { sheet: "real-celebrate.png", fps: 1, loop: false, frames: 1 },
+    dragged: { sheet: "real-dragged.png", fps: 1, loop: true, frames: 1 },
+    petted: { sheet: "real-petted.png", fps: 1, loop: false, frames: 1 },
+  },
+};
+writeFileSync(join(DIR, "metadata.json"), JSON.stringify(meta, null, 2));
+console.log("metadata.json (real) OK");

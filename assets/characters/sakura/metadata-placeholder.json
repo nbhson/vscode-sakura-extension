@@ -1,0 +1,84 @@
+{
+  "name": "sakura",
+  "cell": {
+    "w": 64,
+    "h": 64
+  },
+  "anchor": {
+    "x": 32,
+    "y": 64
+  },
+  "flipX": true,
+  "note": "AI-staged sprites (qwen-image-3.0-pro) — slice từ sprite-idle-walk + sprite-actions",
+  "states": {
+    "idle": {
+      "sheet": "real-idle.png",
+      "fps": 5,
+      "loop": true,
+      "frames": 6
+    },
+    "walk": {
+      "sheet": "real-walk.png",
+      "fps": 10,
+      "loop": true,
+      "frames": 7,
+      "mirrorFrameMap": [
+        6,
+        5,
+        4,
+        3,
+        2,
+        1,
+        0
+      ]
+    },
+    "run": {
+      "sheet": "real-run.png",
+      "fps": 1,
+      "loop": true,
+      "frames": 1
+    },
+    "jump": {
+      "sheet": "real-jump.png",
+      "fps": 1,
+      "loop": false,
+      "frames": 1
+    },
+    "work": {
+      "sheet": "real-work.png",
+      "fps": 1,
+      "loop": true,
+      "frames": 1
+    },
+    "sleep": {
+      "sheet": "real-sleep.png",
+      "fps": 1,
+      "loop": true,
+      "frames": 1
+    },
+    "confused": {
+      "sheet": "real-confused.png",
+      "fps": 1,
+      "loop": true,
+      "frames": 1
+    },
+    "celebrate": {
+      "sheet": "real-celebrate.png",
+      "fps": 1,
+      "loop": false,
+      "frames": 1
+    },
+    "dragged": {
+      "sheet": "real-dragged.png",
+      "fps": 1,
+      "loop": true,
+      "frames": 1
+    },
+    "petted": {
+      "sheet": "real-petted.png",
+      "fps": 1,
+      "loop": false,
+      "frames": 1
+    }
+  }
+}
