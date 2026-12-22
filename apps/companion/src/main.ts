@@ -1,7 +1,7 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, screen } from "electron";
 import path from "node:path";
 import { exec } from "node:child_process";
-import { type AnyMsg } from "@codepet/shared";
+import { OVERLAY_BAND_HEIGHT, STATUS_BAR_HEIGHT, type AnyMsg } from "@codepet/shared";
 import { startCompanionServer, type CompanionServerHandle } from "./ws-server";
 import { createOverlayWindow } from "./overlay-window";
 
@@ -21,6 +21,21 @@ function notifyGeometry() {
   if (!win || win.isDestroyed()) return;
   const [w] = win.getSize();
   win.webContents.send("cp:geometry", { width: w });
+}
+
+/** Re-anchor the band so its bottom edge sits `offset` px above the work area. */
+function repositionBand(offset: number) {
+  if (!win || win.isDestroyed()) return;
+  const safe = Math.max(0, Math.min(200, Math.round(offset)));
+  const { workArea } = screen.getPrimaryDisplay();
+  const [w] = win.getSize();
+  win.setBounds({
+    x: Math.round(workArea.x),
+    y: Math.round(workArea.y + workArea.height - OVERLAY_BAND_HEIGHT - safe),
+    width: w,
+    height: OVERLAY_BAND_HEIGHT,
+  });
+  win.webContents.send("cp:geometry", { width: w, bottomOffset: safe });
 }
 
 /**
@@ -57,6 +72,9 @@ app.whenReady().then(async () => {
         win?.showInactive();
         notifyGeometry();
       } else win?.hide();
+    }
+    if (m.type === "command.settings" && typeof m.payload.bottomOffset === "number") {
+      repositionBand(m.payload.bottomOffset);
     }
   });
 

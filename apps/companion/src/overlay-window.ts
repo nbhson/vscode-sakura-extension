@@ -4,13 +4,17 @@
  * in renderer) but never steals focus from VS Code (showInactive + skipTaskbar).
  */
 import { BrowserWindow, screen } from "electron";
-import { OVERLAY_BAND_HEIGHT } from "@codepet/shared";
+import { OVERLAY_BAND_HEIGHT, STATUS_BAR_HEIGHT } from "@codepet/shared";
 
-export function createOverlayWindow(preloadPath: string): BrowserWindow {
+export function createOverlayWindow(
+  preloadPath: string,
+  bottomOffset: number = STATUS_BAR_HEIGHT,
+): BrowserWindow {
   const { workArea } = screen.getPrimaryDisplay();
   const win = new BrowserWindow({
     x: Math.round(workArea.x),
-    y: Math.round(workArea.y + workArea.height - OVERLAY_BAND_HEIGHT),
+    // Band sits ABOVE the VS Code status bar (ground line = status bar top edge).
+    y: Math.round(workArea.y + workArea.height - OVERLAY_BAND_HEIGHT - bottomOffset),
     width: Math.round(workArea.width),
     height: OVERLAY_BAND_HEIGHT,
     transparent: true,

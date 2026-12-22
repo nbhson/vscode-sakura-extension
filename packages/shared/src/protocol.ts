@@ -77,6 +77,8 @@ export interface PayloadMap {
     sound?: boolean;
     language?: "auto" | "vi" | "en";
     name?: string;
+    /** px to lift the band above the screen bottom (≈ VS Code status bar height). */
+    bottomOffset?: number;
   };
   "command.visibility": { visible: boolean };
   "command.mood": { mood: Mood };

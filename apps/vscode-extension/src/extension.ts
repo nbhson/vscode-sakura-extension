@@ -27,6 +27,11 @@ export function activate(context: vscode.ExtensionContext) {
   if (cfg().get<boolean>("companion.autoStart", true)) {
     void manager.ensureRunning();
   }
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("codePet")) manager.pushSettings();
+    }),
+  );
   manager.onStatus(() => statusBar.refresh());
   statusBar.refresh();
 }

@@ -214,9 +214,22 @@ export class CompanionManager {
     this.ws = ws;
     this.retries = 0;
     this.log(`connected to companion :${this.portFile?.port}`);
+    this.pushSettings();
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = setInterval(() => this.send("ping", {} as never), 5_000);
     this.listeners.forEach((l) => l());
+  }
+
+  /** Push layout/appearance settings (band offset above the status bar etc). */
+  pushSettings(): void {
+    const cfg = vscode.workspace.getConfiguration("codePet");
+    this.send("command.settings", {
+      bottomOffset: cfg.get<number>("overlayBottomOffset", 24) + 24, // user fine-tune + status bar height
+      speed: cfg.get<"calm" | "normal" | "hyper">("speed", "normal"),
+      size: cfg.get<"sm" | "md" | "lg">("size", "md"),
+      language: cfg.get<"auto" | "vi" | "en">("language", "auto"),
+      name: cfg.get<string>("character.name", "Sakura"),
+    });
   }
 
   private scheduleReconnect(): void {

@@ -21,6 +21,9 @@ export const HEARTBEAT_TIMEOUT_MS = 15_000;
 export const OVERLAY_BAND_HEIGHT = 200;
 export const SPRITE_CELL = 64;
 
+/** VS Code status bar height (px). Band sits ABOVE it; MVP assumes default theme (ADR-0005). */
+export const STATUS_BAR_HEIGHT = 24;
+
 export function portFilePath(homeDir: string): string {
   return `${homeDir}/${CODEPET_DIR_NAME}/${PORT_FILE_NAME}`;
 }
