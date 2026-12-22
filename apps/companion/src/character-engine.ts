@@ -59,7 +59,7 @@ export class CharacterEngine {
   private clock = 0;
   private speech: { text: string; until: number } | null = null;
   private lang: "vi" | "en" = "vi";
-  private size: "sm" | "md" | "lg" = "md";
+  private size: "sm" | "md" | "lg" = "sm";
   private speed: "calm" | "normal" = "normal";
   private visible = true;
   private interactive = false;

@@ -61,8 +61,8 @@ export async function loadSprites(baseUrl: string): Promise<boolean> {
             img.onload = () => {
               loaded.set(state, {
                 img,
-                cols: Math.max(1, Math.floor(img.naturalWidth / s.frames || j.cell.w)),
-                rows: Math.max(1, Math.floor(img.naturalHeight / j.cell.h)),
+                cols: Math.max(1, Math.round(img.naturalWidth / j.cell.w)),
+                rows: Math.max(1, Math.round(img.naturalHeight / j.cell.h)),
                 cellW: j.cell.w,
                 cellH: j.cell.h,
                 frames: s.frames,

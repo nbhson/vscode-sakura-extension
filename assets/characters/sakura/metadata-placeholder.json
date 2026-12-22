@@ -15,14 +15,15 @@
       "sheet": "real-idle.png",
       "fps": 5,
       "loop": true,
-      "frames": 6
+      "frames": 8
     },
     "walk": {
       "sheet": "real-walk.png",
       "fps": 10,
       "loop": true,
-      "frames": 7,
+      "frames": 8,
       "mirrorFrameMap": [
+        7,
         6,
         5,
         4,

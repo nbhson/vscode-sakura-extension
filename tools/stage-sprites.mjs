@@ -13,8 +13,8 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = join(ROOT, "assets", "characters", "sakura");
-const CELL = 64;
-const PAD = 2; // chừa lề trong cell
+const CELL = 128; // source art 2x → nét trên retina, engine downscales
+const PAD = 4;
 
 // ---------------- PNG decode ----------------
 function decodePNG(file) {
@@ -342,7 +342,7 @@ if (existsSync(join(DIR, "metadata.json"))) {
 const meta = {
   name: "sakura",
   cell: { w: CELL, h: CELL },
-  anchor: { x: 32, y: 64 },
+  anchor: { x: CELL / 2, y: CELL },
   flipX: true,
   note: "AI-staged sprites (qwen-image-3.0-pro) — slice từ sprite-idle-walk + sprite-actions",
   states: {

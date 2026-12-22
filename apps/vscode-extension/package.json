@@ -57,8 +57,8 @@
         "codePet.size": {
           "type": "string",
           "enum": ["sm", "md", "lg"],
-          "default": "md",
-          "description": "Kích thước nhân vật."
+          "default": "sm",
+          "description": "Kích thước nhân vật: sm 48px · md 64px · lg 96px."
         },
         "codePet.sound.enabled": {
           "type": "boolean",

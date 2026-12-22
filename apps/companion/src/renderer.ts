@@ -14,7 +14,6 @@ style.textContent = `
   html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
   #pet-canvas {
     position: absolute; left: 0; bottom: 0; width: 100%;
-    image-rendering: pixelated; /* crisp 128px art at 64px cells */
   }`;
 document.head.appendChild(style);
 
