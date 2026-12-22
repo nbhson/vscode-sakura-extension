@@ -271,7 +271,7 @@ export class CompanionManager {
         const winH = n[3] ?? 0;
         const fine = vscode.workspace
           .getConfiguration("codePet")
-          .get<number>("overlayBottomOffset", 60);
+          .get<number>("overlayBottomOffset", 40);
         const topY = winY + winH - 24 - fine; // mép trên status bar (+ fine-tune)
         if (Math.abs(topY - this.lastFloorY) < 2) return resolve();
         this.lastFloorY = topY;
@@ -285,7 +285,7 @@ export class CompanionManager {
   pushSettings(): void {
     const cfg = vscode.workspace.getConfiguration("codePet");
     this.send("command.settings", {
-      bottomOffset: cfg.get<number>("overlayBottomOffset", 60) + 24, // user fine-tune + status bar height
+      bottomOffset: cfg.get<number>("overlayBottomOffset", 40) + 24, // user fine-tune + status bar height
       followFocus: cfg.get<boolean>("followVsCodeFocus", true),
       speed: cfg.get<"calm" | "normal" | "hyper">("speed", "normal"),
       size: cfg.get<"sm" | "md" | "lg">("size", "md"),
