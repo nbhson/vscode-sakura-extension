@@ -12,12 +12,10 @@ document.body.appendChild(canvas);
 const style = document.createElement("style");
 style.textContent = `
   html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
-  #pet-canvas {
-    position: absolute; left: 0; bottom: 0; width: 100%;
-  }`;
+  #pet-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }`;
 document.head.appendChild(style);
 
-const engine = new CharacterEngine(canvas, window.innerWidth);
+const engine = new CharacterEngine(canvas, window.innerWidth, window.innerHeight, 24);
 
 // Boot: try loading real sprites; placeholder art renders until then.
 void loadSprites("characters/sakura").then((ok) => {
@@ -25,7 +23,9 @@ void loadSprites("characters/sakura").then((ok) => {
 });
 
 window.codepet?.onMessage((m) => engine.onEvent(m as never));
-window.codepet?.onGeometry(({ width }) => engine.setBandWidth(width));
+window.codepet?.onGeometry(({ width, height, bottomOffset }) =>
+  engine.setViewport(width, height, bottomOffset),
+);
 window.codepet?.onPoke(() => engine.onPoke());
 
 let last = performance.now();
@@ -42,7 +42,7 @@ declare global {
   interface Window {
     codepet?: {
       onMessage(cb: (m: unknown) => void): void;
-      onGeometry(cb: (g: { width: number }) => void): void;
+      onGeometry(cb: (g: { width: number; height: number; bottomOffset: number }) => void): void;
       onPoke(cb: () => void): void;
       setInteractive(interactive: boolean): void;
       pokeVSCode(): void;

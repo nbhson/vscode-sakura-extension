@@ -1,22 +1,19 @@
 /**
- * Transparent overlay band at the bottom of the primary display's work area
- * (ARCHITECTURE.md §3.2). Receives mouse events (pointerenter/leave handshake
- * in renderer) but never steals focus from VS Code (showInactive + skipTaskbar).
+ * Full-screen transparent overlay (toàn bộ work area display chính).
+ * Pet đứng trên "sàn" = đáy màn hình − bottomOffset (status bar VS Code) —
+ * offset xử lý TRONG canvas, không cắt window thành band nữa.
+ * Click-through mặc định; renderer bật interactive khi hover trúng pet.
  */
 import { BrowserWindow, screen } from "electron";
-import { OVERLAY_BAND_HEIGHT, STATUS_BAR_HEIGHT } from "@codepet/shared";
+import { STATUS_BAR_HEIGHT } from "@codepet/shared";
 
-export function createOverlayWindow(
-  preloadPath: string,
-  bottomOffset: number = STATUS_BAR_HEIGHT,
-): BrowserWindow {
+export function createOverlayWindow(preloadPath: string): BrowserWindow {
   const { workArea } = screen.getPrimaryDisplay();
   const win = new BrowserWindow({
     x: Math.round(workArea.x),
-    // Band sits ABOVE the VS Code status bar (ground line = status bar top edge).
-    y: Math.round(workArea.y + workArea.height - OVERLAY_BAND_HEIGHT - bottomOffset),
+    y: Math.round(workArea.y),
     width: Math.round(workArea.width),
-    height: OVERLAY_BAND_HEIGHT,
+    height: Math.round(workArea.height),
     transparent: true,
     frame: false,
     resizable: false,

@@ -1,16 +1,18 @@
-import { app, BrowserWindow, ipcMain, screen } from "electron";
+import { app, BrowserWindow, ipcMain } from "electron";
 import path from "node:path";
 import { exec } from "node:child_process";
-import { OVERLAY_BAND_HEIGHT, STATUS_BAR_HEIGHT, type AnyMsg } from "@codepet/shared";
+import { STATUS_BAR_HEIGHT, type AnyMsg } from "@codepet/shared";
 import { startCompanionServer, type CompanionServerHandle } from "./ws-server";
 import { createOverlayWindow } from "./overlay-window";
 
 let server: CompanionServerHandle | null = null;
 let win: BrowserWindow | null = null;
-/** Pet lives "inside" VS Code: band follows VS Code focus (ADR-0001 hybrid). */
+/** Pet lives "inside" VS Code: overlay follows VS Code focus (ADR-0001 hybrid). */
 let vsCodeFocused = true; // assume focused until the extension says otherwise
 let followFocus = true; // codePet.followVsCodeFocus — false = pet visible on all apps
 let hideTimer: NodeJS.Timeout | undefined;
+/** px từ đáy screen lên "sàn" pet đứng (vscode status bar + fine-tune). */
+let floorOffset = STATUS_BAR_HEIGHT;
 
 function loadRenderer(window: BrowserWindow) {
   if (typeof MAIN_WINDOW_VITE_DEV_SERVER_URL === "string" && MAIN_WINDOW_VITE_DEV_SERVER_URL) {
@@ -20,11 +22,11 @@ function loadRenderer(window: BrowserWindow) {
   }
 }
 
-/** Send band geometry to the renderer; focus state comes from extension events. */
+/** Send viewport geometry to the renderer; focus state comes from extension events. */
 function notifyGeometry() {
   if (!win || win.isDestroyed()) return;
-  const [w] = win.getSize();
-  win.webContents.send("cp:geometry", { width: w });
+  const [width, height] = win.getSize();
+  win.webContents.send("cp:geometry", { width, height, bottomOffset: floorOffset });
 }
 
 /**
@@ -38,19 +40,10 @@ function scheduleHideWhenIdle() {
   }, 1_500);
 }
 
-/** Re-anchor the band so its bottom edge sits `offset` px above the work area. */
-function repositionBand(offset: number) {
-  if (!win || win.isDestroyed()) return;
-  const safe = Math.max(0, Math.min(200, Math.round(offset)));
-  const { workArea } = screen.getPrimaryDisplay();
-  const [w] = win.getSize();
-  win.setBounds({
-    x: Math.round(workArea.x),
-    y: Math.round(workArea.y + workArea.height - OVERLAY_BAND_HEIGHT - safe),
-    width: w,
-    height: OVERLAY_BAND_HEIGHT,
-  });
-  win.webContents.send("cp:geometry", { width: w, bottomOffset: safe });
+/** Overlay luôn full-screen; bottomOffset chỉ nâng "sàn" của pet trong canvas. */
+function applyFloorOffset(offset: number) {
+  floorOffset = Math.max(0, Math.min(200, Math.round(offset)));
+  notifyGeometry();
 }
 
 /**
@@ -89,7 +82,7 @@ app.whenReady().then(async () => {
       } else win?.hide();
     }
     if (m.type === "command.settings") {
-      if (typeof m.payload.bottomOffset === "number") repositionBand(m.payload.bottomOffset);
+      if (typeof m.payload.bottomOffset === "number") applyFloorOffset(m.payload.bottomOffset);
       if (typeof m.payload.followFocus === "boolean") {
         followFocus = m.payload.followFocus;
         if (followFocus && !vsCodeFocused) scheduleHideWhenIdle();

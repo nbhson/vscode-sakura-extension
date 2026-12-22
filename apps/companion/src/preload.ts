@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld("codepet", {
   onMessage(cb: (m: unknown) => void) {
     ipcRenderer.on("cp:msg", (_e, m) => cb(m));
   },
-  onGeometry(cb: (g: { width: number }) => void) {
+  onGeometry(cb: (g: { width: number; height: number; bottomOffset: number }) => void) {
     ipcRenderer.on("cp:geometry", (_e, g) => cb(g));
   },
   onPoke(cb: () => void) {

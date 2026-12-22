@@ -4,7 +4,7 @@
  * jump/throw physics, click/drag interaction, speech bubbles, protocol plugins.
  */
 import type { AnyMsg, CharacterStateId } from "@codepet/shared";
-import { BAND_HEIGHT, clampMbX, computeCeil } from "./layout";
+import { clampMbX } from "./layout";
 import { frameAt, getSheet, hasRealSprites } from "./sprites";
 
 export type Side = "left" | "right";
@@ -55,8 +55,11 @@ const SPEECH: Record<"vi" | "en", Record<string, string[]>> = {
 
 export class CharacterEngine {
   private sakura: Body;
-  private ceil = 0;
   private clock = 0;
+  private viewW: number;
+  private viewH: number;
+  /** px từ đáy canvas lên mặt sàn pet đứng (vscode status bar + fine-tune). */
+  private floor = 24;
   private speech: { text: string; until: number } | null = null;
   private lang: "vi" | "en" = "vi";
   private size: "sm" | "md" | "lg" = "sm";
@@ -75,10 +78,15 @@ export class CharacterEngine {
 
   constructor(
     private canvas: HTMLCanvasElement,
-    private bandWidth: number,
+    w: number,
+    h: number,
+    floor: number,
   ) {
+    this.viewW = w;
+    this.viewH = h;
+    this.floor = floor;
     this.sakura = {
-      x: bandWidth * 0.4,
+      x: w * 0.4,
       y: 0,
       vx: 0,
       vy: 0,
@@ -98,21 +106,24 @@ export class CharacterEngine {
     return this.size === "sm" ? 48 : this.size === "lg" ? 96 : 64;
   }
 
-  private cssHeight(): number {
-    return this.size === "lg" ? BAND_HEIGHT + 40 : BAND_HEIGHT;
+  /** y (top-origin, CSS px) của mặt sàn pet đứng. */
+  private groundY(): number {
+    return this.viewH - this.floor;
   }
 
   private resize(): void {
-    this.canvas.width = Math.max(1, Math.floor(this.bandWidth * devicePixelRatio));
-    this.canvas.height = Math.max(1, Math.floor(this.cssHeight() * devicePixelRatio));
-    this.canvas.style.height = `${this.cssHeight()}px`;
-    this.ceil = computeCeil(this.bandWidth, this.cssHeight());
+    this.canvas.width = Math.max(1, Math.floor(this.viewW * devicePixelRatio));
+    this.canvas.height = Math.max(1, Math.floor(this.viewH * devicePixelRatio));
   }
 
-  setBandWidth(w: number): void {
-    this.bandWidth = w;
+  /** Main gửi geometry lên (full-screen viewport + offset sàn). */
+  setViewport(w: number, h: number, floor?: number): void {
+    this.viewW = w;
+    this.viewH = h;
+    if (typeof floor === "number") this.floor = floor;
     this.resize();
     this.sakura.x = clampMbX(this.sakura.x, w, this.cell());
+    this.sakura.y = Math.min(this.sakura.y, Math.max(0, this.groundY() - this.cell()));
   }
 
   // ---------------- protocol ----------------
@@ -222,10 +233,10 @@ export class CharacterEngine {
     b.vx += (target - b.vx) * Math.min(1, dt * ACCEL);
     if (Math.abs(b.vx) < 2) b.vx = 0;
     const cell = this.cell();
-    b.x = clampMbX(b.x + b.vx * dt, this.bandWidth, cell);
+    b.x = clampMbX(b.x + b.vx * dt, this.viewW, cell);
 
     // quay đầu tại mép + khựng nhẹ (tự nhiên hơn bật ngược tức thì)
-    if ((b.x <= 0 && b.vx < 0) || (b.x >= this.bandWidth - cell && b.vx > 0)) {
+    if ((b.x <= 0 && b.vx < 0) || (b.x >= this.viewW - cell && b.vx > 0)) {
       if (b.state === "walk" || b.state === "run") {
         b.vx = 0;
         b.side = b.side === "right" ? "left" : "right";
@@ -289,7 +300,7 @@ export class CharacterEngine {
   private hitAt(x: number, y: number): boolean {
     const cell = this.cell();
     const b = this.sakura;
-    const top = this.cssHeight() - b.y - cell;
+    const top = this.groundY() - b.y - cell;
     return x >= b.x - HOVER_PAD && x <= b.x + cell + HOVER_PAD && y >= top - HOVER_PAD && y <= top + cell + HOVER_PAD;
   }
 
@@ -314,9 +325,10 @@ export class CharacterEngine {
       if (Math.abs(x - d.sx) + Math.abs(y - d.sy) > 6) d.moved = true;
       if (!d.moved) return;
       const cell = this.cell();
-      const H = this.cssHeight();
-      this.sakura.x = clampMbX(x - d.dx, this.bandWidth, cell);
-      this.sakura.y = Math.max(0, Math.min(H - cell - this.ceil, H - y - d.dy));
+      const gy = this.groundY();
+      this.sakura.x = clampMbX(x - d.dx, this.viewW, cell);
+      // top sprite = y - d.dy → b.y tính từ sàn; cho kéo cao tới sát mép trên screen
+      this.sakura.y = Math.max(0, Math.min(gy - cell, gy - (y - d.dy) - cell));
       this.sakura.ground = this.sakura.y <= 0;
       d.lx = x;
       d.lt = e.timeStamp;
@@ -340,7 +352,7 @@ export class CharacterEngine {
         lt: e.timeStamp,
         moved: false,
         dx: x - b.x,
-        dy: y - (this.cssHeight() - b.y - this.cell()),
+        dy: y - (this.groundY() - b.y - this.cell()),
       };
       b.dragging = true;
       this.setState("dragged", true, 999);
@@ -385,16 +397,16 @@ export class CharacterEngine {
     const ctx = this.canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-    const H = this.cssHeight();
-    ctx.clearRect(0, 0, this.bandWidth, H);
+    ctx.clearRect(0, 0, this.viewW, this.viewH);
     if (!this.visible) return;
     const cell = this.cell();
-    this.drawBody(ctx, this.sakura, H, cell);
-    if (this.speech) this.drawBubble(ctx, this.speech.text, this.sakura, H, cell);
+    this.drawBody(ctx, this.sakura, cell);
+    if (this.speech) this.drawBubble(ctx, this.speech.text, this.sakura, cell);
   }
 
-  private drawBody(ctx: CanvasRenderingContext2D, b: Body, H: number, cell: number): void {
-    const top = H - b.y - cell;
+  private drawBody(ctx: CanvasRenderingContext2D, b: Body, cell: number): void {
+    const gy = this.groundY();
+    const top = gy - b.y - cell;
     const facingLeft = b.side === "left";
     const sheet = getSheet(b.state) ?? getSheet("idle");
 
@@ -409,7 +421,7 @@ export class CharacterEngine {
       const shadowW = cell * 0.5 * Math.max(0.4, 1 - b.y / 200);
       ctx.fillStyle = "rgba(43,37,48,.18)";
       ctx.beginPath();
-      ctx.ellipse(b.x + cell / 2, H - 3, shadowW / 2, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(b.x + cell / 2, gy - 3, shadowW / 2, 4, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.save();
       ctx.translate(b.x + cell / 2, top + cell - bounce);
@@ -428,13 +440,12 @@ export class CharacterEngine {
     ctx: CanvasRenderingContext2D,
     text: string,
     b: Body,
-    H: number,
     cell: number,
   ): void {
     ctx.font = "12px ui-monospace, -apple-system, sans-serif";
     const w = Math.min(280, ctx.measureText(text).width + 20);
-    const x = Math.max(4, Math.min(this.bandWidth - w - 4, b.x + cell / 2 - w / 2));
-    const y = Math.max(this.ceil + 2, H - b.y - cell - 36);
+    const x = Math.max(4, Math.min(this.viewW - w - 4, b.x + cell / 2 - w / 2));
+    const y = Math.max(4, this.groundY() - b.y - cell - 36);
     ctx.fillStyle = "rgba(255,255,255,.96)";
     ctx.strokeStyle = "#2B2530";
     ctx.lineWidth = 2;
