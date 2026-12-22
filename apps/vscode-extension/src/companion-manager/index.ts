@@ -271,7 +271,7 @@ export class CompanionManager {
         const winH = n[3] ?? 0;
         const fine = vscode.workspace
           .getConfiguration("codePet")
-          .get<number>("overlayBottomOffset", 0);
+          .get<number>("overlayBottomOffset", 60);
         const topY = winY + winH - 24 - fine; // mép trên status bar (+ fine-tune)
         if (Math.abs(topY - this.lastFloorY) < 2) return resolve();
         this.lastFloorY = topY;
@@ -285,7 +285,7 @@ export class CompanionManager {
   pushSettings(): void {
     const cfg = vscode.workspace.getConfiguration("codePet");
     this.send("command.settings", {
-      bottomOffset: cfg.get<number>("overlayBottomOffset", 24) + 24, // user fine-tune + status bar height
+      bottomOffset: cfg.get<number>("overlayBottomOffset", 60) + 24, // user fine-tune + status bar height
       followFocus: cfg.get<boolean>("followVsCodeFocus", true),
       speed: cfg.get<"calm" | "normal" | "hyper">("speed", "normal"),
       size: cfg.get<"sm" | "md" | "lg">("size", "md"),
@@ -294,23 +294,35 @@ export class CompanionManager {
     });
   }
 
+  /**
+   * Reconnect với backoff — NHƯNG KHÔNG BAO GIỜ bỏ hẳn: app companion có thể
+   * được restart tay / auto-update bất cứ lúc nào, extension phải tự bắt lại.
+   * 3 lần đầu nhanh (2–6s), sau đó retry chậm vĩnh viễn mỗi 15s.
+   */
   private scheduleReconnect(): void {
     this.listeners.forEach((l) => l());
-    if (this.disposed || this.retries >= 3) {
-      if (this.retries >= 3) this.log("reconnect: giving up after 3 retries.");
-      return;
-    }
+    if (this.disposed) return;
     this.retries += 1;
-    this.log(`reconnect attempt ${this.retries}/3 in ${2 * this.retries}s`);
+    const delay = this.retries <= 3 ? 2_000 * this.retries : 15_000;
+    if (this.retries === 4) this.log("reconnect: chuyển sang retry chậm mỗi 15s");
+    else this.log(`reconnect attempt ${this.retries} in ${delay / 1000}s`);
     setTimeout(() => {
+      if (this.disposed || this.connected) return;
       this.portFile = this.readPortFile();
       void this.tryConnect().then((ok) => {
         if (!ok) {
           this.spawnCompanion();
-          void this.tryConnect();
+          setTimeout(() => {
+            if (!this.connected && !this.disposed) {
+              this.portFile = this.readPortFile();
+              void this.tryConnect().then((ok2) => {
+                if (!ok2) this.scheduleReconnect();
+              });
+            }
+          }, 3_000);
         }
       });
-    }, 2_000 * this.retries);
+    }, delay);
   }
 
   private handle(m: AnyMsg): void {

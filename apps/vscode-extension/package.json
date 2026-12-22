@@ -78,8 +78,8 @@
         },
         "codePet.overlayBottomOffset": {
           "type": "number",
-          "default": 0,
-          "description": "Tinh chỉnh vị trí dọc của overlay (px) cho khớp status bar từng máy."
+          "default": 60,
+          "markdownDescription": "Độ cao mặt sàn nhân vật đứng, tính từ **mép trên status bar** VS Code (px). Mặc định 60 để pet không dính sát đáy màn hình. Tăng/giảm tuỳ thẩm mỹ."
         }
       }
     }
