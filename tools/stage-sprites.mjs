@@ -211,6 +211,22 @@ function bridgeGaps(img) {
   return img;
 }
 
+/** Xoá dải bóng xám ở đế chân (engine tự vẽ shadow riêng) → mở đường cho flood-fill
+ *  vào vùng nền trắng bị nhốt giữa 2 chân. */
+function removeFootShadow(img) {
+  const bb = bbox(img);
+  if (!bb) return img;
+  const cut = bb.y1 - 14;
+  for (let y = Math.max(cut, 0); y < bb.y1; y++)
+    for (let x = bb.x0; x < bb.x1; x++) {
+      const i = at(img, x, y);
+      const r = img.px[i], g = img.px[i + 1], b = img.px[i + 2];
+      if (img.px[i + 3] > 24 && Math.abs(r - g) < 14 && Math.abs(g - b) < 14 && r > 160 && r < 244)
+        img.px[i + 3] = 0;
+    }
+  return img;
+}
+
 /** Bounding box các pixel còn alpha. */
 function bbox(img) {
   let x0 = img.w, y0 = img.h, x1 = -1, y1 = -1;
@@ -265,6 +281,43 @@ function writeStrip(file, cells) {
   console.log(`${file.replace(DIR + "/", "")}  ${cells.length}f`);
 }
 
+/** Chỉ giữ connected component lớn nhất (thân) — vứt số frame sót, gạch bóng đất, sparkle rời. */
+function keepLargestBlob(img) {
+  const n = img.w * img.h;
+  const label = new Int32Array(n).fill(-1);
+  let best = -1, bestSize = 0, cur = 0;
+  const stack = [];
+  for (let k = 0; k < n; k++) {
+    if (label[k] >= 0 || img.px[k * 4 + 3] <= 24) continue;
+    let size = 0;
+    stack.length = 0;
+    stack.push(k);
+    label[k] = cur;
+    while (stack.length) {
+      const p = stack.pop();
+      size++;
+      const x = p % img.w, y = (p / img.w) | 0;
+      for (const q of [x > 0 ? p - 1 : -1, x < img.w - 1 ? p + 1 : -1, y > 0 ? p - img.w : -1, y < img.h - 1 ? p + img.w : -1])
+        if (q >= 0 && label[q] < 0 && img.px[q * 4 + 3] > 24) {
+          label[q] = cur;
+          stack.push(q);
+        }
+    }
+    if (size > bestSize) {
+      bestSize = size;
+      best = cur;
+    }
+    cur++;
+  }
+  for (let k = 0; k < n; k++) if (label[k] !== best) img.px[k * 4 + 3] = 0;
+  return img;
+}
+
+/** Full pipeline cho 1 ảnh tile/frame: flood → xoá bóng đế chân → flood lại → giữ thân chính. */
+function stage(img) {
+  return keepLargestBlob(removeBackground(removeFootShadow(removeBackground(img))));
+}
+
 // ================= 1) idle-walk sheet =================
 const iw = decodePNG(join(DIR, "sprite-idle-walk.png"));
 const rowH = Math.floor(iw.h / 2);
@@ -306,8 +359,8 @@ function splitRow(y0, y1, expected) {
 const idleSegs = splitRow(Math.round(rowH * 0.13), Math.round(rowH * 0.92), 6);
 const walkSegs = splitRow(rowH + Math.round(rowH * 0.13), iw.h - Math.round(rowH * 0.06), 8);
 
-const idleCells = idleSegs.map(([x0, x1]) => toCell(removeBackground(crop(iw, x0, Math.round(rowH * 0.13), x1, Math.round(rowH * 0.92)))));
-const walkCells = walkSegs.map(([x0, x1]) => toCell(removeBackground(crop(iw, x0, rowH + Math.round(rowH * 0.13), x1, iw.h - Math.round(rowH * 0.06)))));
+const idleCells = idleSegs.map(([x0, x1]) => toCell(stage(crop(iw, x0, Math.round(rowH * 0.13), x1, Math.round(rowH * 0.92)))));
+const walkCells = walkSegs.map(([x0, x1]) => toCell(stage(crop(iw, x0, rowH + Math.round(rowH * 0.13), x1, iw.h - Math.round(rowH * 0.06)))));
 
 writeStrip(join(DIR, "real-idle.png"), idleCells);
 writeStrip(join(DIR, "real-walk.png"), walkCells);
@@ -320,7 +373,7 @@ for (let r = 0; r < 3; r++)
   for (let c = 0; c < 3; c++) {
     const x0 = Math.round(c * TW + TW * 0.02), x1 = Math.round((c + 1) * TW - TW * 0.02);
     const y0 = Math.round(r * TH + TH * 0.04), y1 = Math.round((r + 1) * TH - TH * 0.13); // cắt grid-line trên + label dưới
-    tiles.push(toCell(removeBackground(crop(ac, x0, y0, x1, y1))));
+    tiles.push(toCell(stage(crop(ac, x0, y0, x1, y1))));
   }
 // thứ tự tile theo prompt: 0 idle,1 run right,2 run left,3 waving,4 jumping,5 failed,6 waiting,7 sleeping,8 working
 const map = {
