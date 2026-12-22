@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { spawn } from "node:child_process";
+import { exec, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -43,6 +43,8 @@ export class CompanionManager {
   private lastState: CharacterStateId = "idle";
   private listeners = new Set<() => void>();
   private pingTimer: NodeJS.Timeout | undefined;
+  private floorTimer: NodeJS.Timeout | undefined;
+  private lastFloorY = Number.NaN;
   private spawning = false;
 
   constructor(
@@ -91,6 +93,7 @@ export class CompanionManager {
   dispose(): void {
     this.disposed = true;
     if (this.pingTimer) clearInterval(this.pingTimer);
+    if (this.floorTimer) clearInterval(this.floorTimer);
     if (this.connected) this.send("companion.quit", { reason: "extension deactivated" });
     this.ws?.close();
     this.ws = null;
@@ -232,7 +235,50 @@ export class CompanionManager {
     this.pushSettings();
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = setInterval(() => this.send("ping", {} as never), 5_000);
+    this.startFloorTracking();
     this.listeners.forEach((l) => l());
+  }
+
+  /**
+   * Neo sàn theo VỊ TRÍ THẬT của cửa sổ VS Code (không assume window chạm đáy
+   * màn hình): poll bounds qua AppleScript mỗi 1s, suy ra mép trên status bar.
+   */
+  private startFloorTracking(): void {
+    if (process.platform !== "darwin") return;
+    if (this.floorTimer) clearInterval(this.floorTimer);
+    this.floorTimer = setInterval(() => void this.pushFloor(), 1_000);
+    void this.pushFloor();
+  }
+
+  private pushFloor(): Promise<void> {
+    if (!this.connected || this.disposed) return Promise.resolve();
+    const script = [
+      'tell application "System Events"',
+      'tell process "Code"',
+      "set p to position of front window",
+      "set s to size of front window",
+      'return (item 1 of p) & "," & (item 2 of p) & "," & (item 1 of s) & "," & (item 2 of s)',
+      "end tell",
+      "end tell",
+    ].join("\n");
+    return new Promise((resolve) => {
+      const args = script.split("\n").map((l) => `-e ${JSON.stringify(l)}`).join(" ");
+      exec(`osascript ${args}`, { timeout: 1500 }, (err, out) => {
+        if (err) return resolve(); // chưa grant Automation quyền / không có window → giữ sàn cũ
+        const n = out.trim().split(/[\s,]+/).map(Number);
+        if (n.length !== 4 || n.some(Number.isNaN)) return resolve();
+        const winY = n[1] ?? 0;
+        const winH = n[3] ?? 0;
+        const fine = vscode.workspace
+          .getConfiguration("codePet")
+          .get<number>("overlayBottomOffset", 0);
+        const topY = winY + winH - 24 - fine; // mép trên status bar (+ fine-tune)
+        if (Math.abs(topY - this.lastFloorY) < 2) return resolve();
+        this.lastFloorY = topY;
+        this.send("command.settings", { statusBarTopY: topY });
+        resolve();
+      });
+    });
   }
 
   /** Push layout/appearance settings (band offset above the status bar etc). */

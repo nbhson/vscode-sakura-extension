@@ -79,6 +79,10 @@ export interface PayloadMap {
     name?: string;
     /** px to lift the band above the screen bottom (≈ VS Code status bar height). */
     bottomOffset?: number;
+    /** Abs screen y (DIP, top-origin) of the VS Code status-bar top edge — extension
+     *  polls real window bounds, so the pet stands on the bar even when the window
+     *  floats above the screen bottom. Companion converts to its own floor offset. */
+    statusBarTopY?: number;
     /** Hide the pet when VS Code loses focus (default true). */
     followFocus?: boolean;
   };

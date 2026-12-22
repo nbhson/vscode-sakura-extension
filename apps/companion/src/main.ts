@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, screen } from "electron";
 import path from "node:path";
 import { exec } from "node:child_process";
 import { STATUS_BAR_HEIGHT, type AnyMsg } from "@codepet/shared";
@@ -40,9 +40,10 @@ function scheduleHideWhenIdle() {
   }, 1_500);
 }
 
-/** Overlay luôn full-screen; bottomOffset chỉ nâng "sàn" của pet trong canvas. */
+/** Overlay luôn full-screen; bottomOffset chỉ nâng "sàn" của pet trong canvas.
+ *  Cho phép tới ~2000px vì sàn neo theo cửa sổ VS Code (window có thể nổi giữa màn hình). */
 function applyFloorOffset(offset: number) {
-  floorOffset = Math.max(0, Math.min(200, Math.round(offset)));
+  floorOffset = Math.max(0, Math.min(2000, Math.round(offset)));
   notifyGeometry();
 }
 
@@ -82,7 +83,13 @@ app.whenReady().then(async () => {
       } else win?.hide();
     }
     if (m.type === "command.settings") {
-      if (typeof m.payload.bottomOffset === "number") applyFloorOffset(m.payload.bottomOffset);
+      if (typeof m.payload.statusBarTopY === "number") {
+        // Sàn = mép trên status bar VS Code, quy về offset từ đáy overlay window.
+        const wa = screen.getPrimaryDisplay().workArea;
+        applyFloorOffset(wa.y + wa.height - m.payload.statusBarTopY);
+      } else if (typeof m.payload.bottomOffset === "number") {
+        applyFloorOffset(m.payload.bottomOffset);
+      }
       if (typeof m.payload.followFocus === "boolean") {
         followFocus = m.payload.followFocus;
         if (followFocus && !vsCodeFocused) scheduleHideWhenIdle();
