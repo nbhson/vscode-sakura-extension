@@ -211,26 +211,31 @@ function bridgeGaps(img) {
   return img;
 }
 
-/** Xoá dải bóng xám ở đế chân (engine tự vẽ shadow riêng) → mở đường cho flood-fill
- *  vào vùng nền trắng bị nhốt giữa 2 chân. */
-function removeFootShadow(img) {
+/** Dải đáy bbox: xóa bóng đất/thảm AI vẽ (engine tự vẽ shadow riêng).
+ *  aggressive=false (chạy SỚM, trước largest-blob): chỉ xám trung tính HẸP — đủ phá sàn
+ *   xám cho flood² vào khe chân, nhưng GIỮ thảm tím pose sleep nối giày/quần vào thân.
+ *  aggressive=true (chạy CUỐI, sau largest-blob): mở rộng bắt xám-tím (201,183,204)
+ *   + kem ấm (252,242,237) của thảm — lúc này body đã an toàn trong blob. */
+function removeFootShadow(img, aggressive = false) {
   const bb = bbox(img);
   if (!bb) return img;
-  const cut = bb.y1 - 20;
+  const cut = bb.y1 - (aggressive ? 20 : 14);
   for (let y = Math.max(cut, 0); y < bb.y1; y++)
     for (let x = bb.x0; x < bb.x1; x++) {
       const i = at(img, x, y);
       const r = img.px[i], g = img.px[i + 1], b = img.px[i + 2];
       if (img.px[i + 3] <= 24) continue;
-      // trung tính TƯƠNG ĐỐI: bắt xám-tím (201,183,204) bóng đất & thảm AI vẽ;
-      // da (r-b≈59) / tóc hồng (r-b≈63) / hoodie (r>244) không lọt
-      if (Math.abs(r - g) < 32 && Math.abs(r - b) < 16 && r > 160 && r < 244) {
+      if (aggressive) {
+        // trung tính TƯƠNG ĐỐI: thảm/bóng tím-xám; hoodie (r>244) & da (r-b≈59) không lọt
+        if (Math.abs(r - g) < 32 && Math.abs(r - b) < 16 && r > 160 && r < 244) {
+          img.px[i + 3] = 0;
+          continue;
+        }
+        // kem ấm nhạt (252,242,237) = viền thảm sleep: 8≤r−b≤24 — hoodie r−b≈0, da r−b>30
+        if (r >= 244 && g >= 228 && b >= 218 && r - b >= 8 && r - b <= 24) img.px[i + 3] = 0;
+      } else if (Math.abs(r - g) < 14 && Math.abs(g - b) < 14 && r > 160 && r < 244) {
         img.px[i + 3] = 0;
-        continue;
       }
-      // kem ấm nhạt (252,242,237) = viền thảm sleep: r-b 8..24 — hoodie trung tính
-      // (r-b≈0), da/tóc no màu hơn (r-b>30) nên an toàn
-      if (r >= 244 && g >= 228 && b >= 218 && r - b >= 8 && r - b <= 24) img.px[i + 3] = 0;
     }
   return img;
 }
@@ -363,10 +368,13 @@ function removeThinLightColumns(img) {
   return img;
 }
 
-/** Full pipeline: flood → xoá bóng xám → đục sàn → flood² → cột sáng mỏng → giữ thân. */
+/** Full pipeline: flood → phá sàn sớm → đục → flood² → cột sáng mỏng → giữ thân → cắt thảm. */
 function stage(img) {
-  return keepLargestBlob(
-    removeThinLightColumns(removeBackground(punchFloor(removeFootShadow(removeBackground(img))))),
+  return removeFootShadow(
+    keepLargestBlob(
+      removeThinLightColumns(removeBackground(punchFloor(removeFootShadow(removeBackground(img))))),
+    ),
+    true,
   );
 }
 
