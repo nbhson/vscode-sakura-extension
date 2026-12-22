@@ -315,8 +315,7 @@ function keepLargestBlob(img) {
 
 /** Đục thủng 3 dòng đáy bbox — phá "sàn" tối nối chân AI vẽ, vốn nhốt trắng giữa 2 chân
  *  khỏi flood-fill từ biên. Cut 3px đế giày không ai nhìn thấy. */
-function punchFloor(img) {
-  const bb = bbox(img);
+function punchFloor(img) {  const bb = bbox(img);
   if (!bb) return img;
   for (let y = Math.max(0, bb.y1 - 3); y < bb.y1; y++)
     for (let x = bb.x0; x < bb.x1; x++) {
@@ -328,10 +327,38 @@ function punchFloor(img) {
   return img;
 }
 
-/** Full pipeline: flood → xoá bóng xám → đục sàn → flood lại (vào được khe chân) → giữ thân. */
+/** Xoá cột separator mỏng (≤4px) sáng & cao ngất (>45% cell) — sót từ lưới ảnh AI,
+ *  dính ngọn tóc nên keepLargestBlob giữ lại (chính là "thanh trắng phía sau" user QA). */
+function removeThinLightColumns(img) {
+  const cols = [];
+  for (let x = 0; x < img.w; x++) {
+    let n = 0, rs = 0, gs = 0, bs = 0;
+    for (let y = 0; y < img.h; y++) {
+      const i = at(img, x, y);
+      if (img.px[i + 3] > 150) {
+        n++;
+        rs += img.px[i]; gs += img.px[i + 1]; bs += img.px[i + 2];
+      }
+    }
+    cols.push({ n, rgb: n ? [rs / n, gs / n, bs / n] : null });
+  }
+  const light = (c) => c.n > img.h * 0.45 && c.rgb && Math.min(...c.rgb) > 168;
+  for (let x = 0; x < img.w; x++) {
+    if (!light(cols[x])) continue;
+    let run = 0;
+    while (x + run < img.w && light(cols[x + run])) run++;
+    if (run <= 4) {
+      for (let k = 0; k < run; k++) for (let y = 0; y < img.h; y++) img.px[at(img, x + k, y) + 3] = 0;
+      x += run - 1;
+    }
+  }
+  return img;
+}
+
+/** Full pipeline: flood → xoá bóng xám → đục sàn → flood² → cột sáng mỏng → giữ thân. */
 function stage(img) {
   return keepLargestBlob(
-    removeBackground(punchFloor(removeFootShadow(removeBackground(img)))),
+    removeThinLightColumns(removeBackground(punchFloor(removeFootShadow(removeBackground(img))))),
   );
 }
 
