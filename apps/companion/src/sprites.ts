@@ -43,13 +43,14 @@ export function spriteMeta(): SpriteMeta | null {
 }
 
 /**
- * @param baseUrl e.g. "/characters/sakura" (vite publicDir → repo assets/)
+ * @param baseUrl e.g. "characters/sakura" — PHẢI relative: dev served từ http root,
+ * prod loadFile → file:// mà path tuyệt đối "/..." trỏ ra gốc đĩa (fallback hồng).
  */
 export async function loadSprites(baseUrl: string): Promise<boolean> {
   try {
-    const res = await fetch(`${baseUrl}/metadata.json`);
-    if (!res.ok) return false;
-    const j = (await res.json()) as SpriteMeta;
+    const text = await getText(`${baseUrl}/metadata.json`);
+    if (!text) return false;
+    const j = JSON.parse(text) as SpriteMeta;
     if (!j?.states || !j?.cell?.w) return false;
     meta = j;
 
@@ -85,6 +86,18 @@ export async function loadSprites(baseUrl: string): Promise<boolean> {
 
 export function getSheet(state: string): LoadedSheet | null {
   return loaded.get(state) ?? null;
+}
+
+/** fetch() bị Chromium cấm trên file:// → XHR (Electron cho phép). */
+function getText(url: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.onload = () =>
+      resolve(xhr.status === 200 || (xhr.status === 0 && xhr.responseText) ? xhr.responseText : null);
+    xhr.onerror = () => resolve(null);
+    xhr.send();
+  });
 }
 
 /** Source frame index at time t (fps + mirrorFrameMap applied). */

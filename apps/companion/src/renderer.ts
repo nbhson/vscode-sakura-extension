@@ -20,7 +20,7 @@ document.head.appendChild(style);
 const engine = new CharacterEngine(canvas, window.innerWidth);
 
 // Boot: try loading real sprites; placeholder art renders until then.
-void loadSprites("/characters/sakura").then((ok) => {
+void loadSprites("characters/sakura").then((ok) => {
   console.log("[companion] sprites:", ok ? "loaded" : "placeholder mode");
 });
 
