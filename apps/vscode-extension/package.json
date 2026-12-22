@@ -71,6 +71,11 @@
           "default": "auto",
           "description": "Ngôn ngữ speech bubble."
         },
+        "codePet.followVsCodeFocus": {
+          "type": "boolean",
+          "default": true,
+          "description": "Chỉ hiện Sakura khi cửa sổ VS Code đang focus (ẩn khi bạn sang app khác)."
+        },
         "codePet.overlayBottomOffset": {
           "type": "number",
           "default": 0,

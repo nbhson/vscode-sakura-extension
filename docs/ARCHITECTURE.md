@@ -68,7 +68,7 @@ Extension là **WebSocket client**; Companion là **server** (`127.0.0.1`, cổn
 
 | Lớp | Trách nhiệm |
 |---|---|
-| Main process | Tạo overlay window, always-on-top, click-through toggle, WS server, app lifecycle, autostart tùy chọn |
+| Main process | Tạo overlay window, always-on-top, click-through toggle, **follow VS Code focus** (ẩn band sau 1.5s grace khi `focus.changed:false`, tắt được bằng `codePet.followVsCodeFocus`), WS server, app lifecycle, autostart tùy chọn |
 | Preload | `contextBridge` expose API an toàn cho renderer (không dùng `nodeIntegration`) |
 | Renderer | Canvas loop (rAF ~60fps), sprite animation, movement, interaction, speech bubble |
 

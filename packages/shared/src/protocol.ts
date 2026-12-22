@@ -79,6 +79,8 @@ export interface PayloadMap {
     name?: string;
     /** px to lift the band above the screen bottom (≈ VS Code status bar height). */
     bottomOffset?: number;
+    /** Hide the pet when VS Code loses focus (default true). */
+    followFocus?: boolean;
   };
   "command.visibility": { visible: boolean };
   "command.mood": { mood: Mood };

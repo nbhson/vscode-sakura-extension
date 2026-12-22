@@ -7,6 +7,10 @@ import { createOverlayWindow } from "./overlay-window";
 
 let server: CompanionServerHandle | null = null;
 let win: BrowserWindow | null = null;
+/** Pet lives "inside" VS Code: band follows VS Code focus (ADR-0001 hybrid). */
+let vsCodeFocused = true; // assume focused until the extension says otherwise
+let followFocus = true; // codePet.followVsCodeFocus — false = pet visible on all apps
+let hideTimer: NodeJS.Timeout | undefined;
 
 function loadRenderer(window: BrowserWindow) {
   if (typeof MAIN_WINDOW_VITE_DEV_SERVER_URL === "string" && MAIN_WINDOW_VITE_DEV_SERVER_URL) {
@@ -21,6 +25,17 @@ function notifyGeometry() {
   if (!win || win.isDestroyed()) return;
   const [w] = win.getSize();
   win.webContents.send("cp:geometry", { width: w });
+}
+
+/**
+ * VS Code unfocused → hide band after a grace period so quick Alt+Tab
+ * doesn't make the pet flicker. Cancelled if user is interacting with overlay.
+ */
+function scheduleHideWhenIdle() {
+  if (hideTimer) clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => {
+    if (followFocus && !vsCodeFocused && win && !win.isDestroyed() && !win.isFocused()) win.hide();
+  }, 1_500);
 }
 
 /** Re-anchor the band so its bottom edge sits `offset` px above the work area. */
@@ -73,9 +88,34 @@ app.whenReady().then(async () => {
         notifyGeometry();
       } else win?.hide();
     }
-    if (m.type === "command.settings" && typeof m.payload.bottomOffset === "number") {
-      repositionBand(m.payload.bottomOffset);
+    if (m.type === "command.settings") {
+      if (typeof m.payload.bottomOffset === "number") repositionBand(m.payload.bottomOffset);
+      if (typeof m.payload.followFocus === "boolean") {
+        followFocus = m.payload.followFocus;
+        if (followFocus && !vsCodeFocused) scheduleHideWhenIdle();
+        if (!followFocus && win && !win.isVisible()) {
+          win.showInactive();
+          notifyGeometry();
+        }
+      }
     }
+    if (m.type === "focus.changed") {
+      vsCodeFocused = m.payload.focused;
+      if (vsCodeFocused) {
+        if (hideTimer) clearTimeout(hideTimer);
+        if (win && !win.isVisible()) {
+          win.showInactive();
+          notifyGeometry();
+        }
+      } else {
+        scheduleHideWhenIdle();
+      }
+    }
+  });
+
+  // Overlay itself focused (user grabbing the pet) counts as "still in VS Code context".
+  win.on("blur", () => {
+    if (!vsCodeFocused) scheduleHideWhenIdle();
   });
 
   // Renderer → extension (interaction events), forwarded over WS.

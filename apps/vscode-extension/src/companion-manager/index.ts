@@ -225,6 +225,7 @@ export class CompanionManager {
     const cfg = vscode.workspace.getConfiguration("codePet");
     this.send("command.settings", {
       bottomOffset: cfg.get<number>("overlayBottomOffset", 24) + 24, // user fine-tune + status bar height
+      followFocus: cfg.get<boolean>("followVsCodeFocus", true),
       speed: cfg.get<"calm" | "normal" | "hyper">("speed", "normal"),
       size: cfg.get<"sm" | "md" | "lg">("size", "md"),
       language: cfg.get<"auto" | "vi" | "en">("language", "auto"),
