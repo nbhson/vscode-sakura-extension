@@ -1,0 +1,16 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Electron Forge requires hoisted node_modules
+nodeLinker: hoisted
+
+# pnpm >=10 blocks postinstall scripts by default; electron needs it to download its binary
+# @electron/node-gyp resolves via git — allow exotic subdeps (pnpm ≥10 moved settings here)
+blockExoticSubdeps: false
+overrides:
+  "@electron/node-gyp": "10.2.0-electron.1"
+allowBuilds:
+  electron: true
+  electron-winstaller: true
+  esbuild: true

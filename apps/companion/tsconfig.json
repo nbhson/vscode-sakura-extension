@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "allowJs": true
+  },
+  "include": ["src", "__tests__", "forge.env.d.ts", "forge.config.ts"]
+}

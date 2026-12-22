@@ -22,8 +22,8 @@
 - **Style** theo sát ảnh reference của user: outline plum đậm, cel-shading phẳng, palette ~24 màu, pixel-friendly.
 - **Pipeline**: AI-generated sheets (`assets/characters/sakura/`) → user review → slice/chỉnh sửa tay
   → sprite production; engine dev song song trên placeholder (`M3-05`).
-- **Ảnh đang chờ review**: ❌ AI generate đang **BLOCKED** — cả 3 model ảnh (`muse-image-2.0`, `seedream-5.5`, `grok-imagine-image-2.0`) trả `Invalid credential`. Cần configure lại API key image provider, hoặc user tự generate ở nơi khác rồi bỏ vào `assets/characters/sakura/`.
-- ✅ **Placeholder đã xong (M3-05)**: `tools/gen-placeholder.mjs` sinh 10 sheets + `metadata.json` + `preview.html` — mở `assets/characters/sakura/preview.html` để xem.
+- ✅ **AI art đã generate xong (22/12, `box-api/qwen-image-3.0-pro`)** — `concept-sheet.png` (turnaround + 6 expressions + swatch palette), `sprite-actions.png` (grid 9 state kiểu Codex Pet Share), `sprite-idle-walk.png` (idle 6f + walk 8f). User đã duyệt concept. Bước kế: stage ảnh AI → sheet 64px-cell + `metadata.json` thật (ART-04). Lưu ý: API ảnh bị rate-limit (429) — sinh thêm ảnh lẻ phải dãn nhịp.
+- ✅ **Placeholder đã xong (M3-05)**: `tools/gen-placeholder.mjs` sinh 10 sheets + `metadata.json` + `preview.html` — mở `assets/characters/sakura/preview.html` để xem. Engine render placeholder circle cho tới khi sheet thật được stage.
 - Tham chiếu gốc: [`REFERENCES.md`](REFERENCES.md)
 
 **Persona (voice & tone):**

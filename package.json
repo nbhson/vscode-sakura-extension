@@ -1,0 +1,20 @@
+{
+  "name": "codepet",
+  "private": true,
+  "version": "0.1.0",
+  "description": "CodePet — Sakura, an anime desktop pet companion for VS Code (macOS + Windows 11)",
+  "scripts": {
+    "dev": "pnpm --parallel -F @codepet/companion -F codepet-vscode-extension dev",
+    "dev:companion": "pnpm -F @codepet/companion start",
+    "dev:ext": "pnpm -F codepet-vscode-extension dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "^3.3.3",
+    "typescript": "^5.7.2"
+  }
+}

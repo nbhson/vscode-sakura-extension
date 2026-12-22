@@ -1,0 +1,97 @@
+{
+  "name": "codepet-vscode-extension",
+  "displayName": "CodePet — Sakura Companion",
+  "description": "An anime chibi desktop pet that lives on your status bar and reacts to your coding.",
+  "version": "0.1.0",
+  "publisher": "sonnguyen",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Other", "Fun"],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "codePet.toggle", "title": "CodePet: Toggle Sakura" },
+      { "command": "codePet.sleep", "title": "CodePet: Put Sakura to Sleep" },
+      { "command": "codePet.wake", "title": "CodePet: Wake Sakura Up" },
+      { "command": "codePet.rename", "title": "CodePet: Rename Sakura…" },
+      { "command": "codePet.emote", "title": "CodePet: Send Emote…" },
+      { "command": "codePet.say", "title": "CodePet: Say Something…" },
+      { "command": "codePet.openCompanion", "title": "CodePet: Open Companion" },
+      { "command": "codePet.showLogs", "title": "CodePet: Show Logs" }
+    ],
+    "configuration": {
+      "title": "CodePet",
+      "properties": {
+        "codePet.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Bật/tắt toàn bộ CodePet."
+        },
+        "codePet.companion.autoStart": {
+          "type": "boolean",
+          "default": true,
+          "description": "Tự khởi động Electron Companion khi VS Code mở."
+        },
+        "codePet.companion.path": {
+          "type": "string",
+          "default": "",
+          "description": "Đường dẫn binary Companion (trống = tự tìm theo vị trí cài đặt mặc định)."
+        },
+        "codePet.character.name": {
+          "type": "string",
+          "default": "Sakura",
+          "description": "Tên nhân vật."
+        },
+        "codePet.speed": {
+          "type": "string",
+          "enum": ["calm", "normal", "hyper"],
+          "default": "normal",
+          "description": "Tốc độ di chuyển của Sakura."
+        },
+        "codePet.size": {
+          "type": "string",
+          "enum": ["sm", "md", "lg"],
+          "default": "md",
+          "description": "Kích thước nhân vật."
+        },
+        "codePet.sound.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Âm thanh 8-bit (chưa bật ở v1)."
+        },
+        "codePet.language": {
+          "type": "string",
+          "enum": ["auto", "vi", "en"],
+          "default": "auto",
+          "description": "Ngôn ngữ speech bubble."
+        },
+        "codePet.overlayBottomOffset": {
+          "type": "number",
+          "default": 0,
+          "description": "Tinh chỉnh vị trí dọc của overlay (px) cho khớp status bar từng máy."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "dev": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "package": "vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@codepet/shared": "workspace:*",
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.90.0",
+    "@types/ws": "^8.5.13",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.2",
+    "ws": "^8.18.0"
+  }
+}

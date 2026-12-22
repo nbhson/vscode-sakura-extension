@@ -1,0 +1,260 @@
+import * as vscode from "vscode";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import WebSocket from "ws";
+import {
+  msg,
+  parseMsg,
+  portFilePath,
+  type AnyMsg,
+  type CharacterStateId,
+  type EventType,
+  type PayloadMap,
+  type PortFile,
+} from "@codepet/shared";
+
+type Log = (m: string) => void;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Lifecycle of the Electron Companion from inside VS Code (ARCHITECTURE.md §3.1):
+ * read ~/.codepet/port.json → connect → hello handshake → heartbeat;
+ * if absent, spawn (dev: pnpm workspace / prod: installed app), poll, retry ≤3.
+ */
+export class CompanionManager {
+  private ws: WebSocket | null = null;
+  private portFile: PortFile | null = null;
+  private retries = 0;
+  private disposed = false;
+  private lastState: CharacterStateId = "idle";
+  private listeners = new Set<() => void>();
+  private pingTimer: NodeJS.Timeout | undefined;
+  private spawning = false;
+
+  constructor(
+    private ctx: vscode.ExtensionContext,
+    private log: Log,
+  ) {}
+
+  get connected(): boolean {
+    return this.ws?.readyState === WebSocket.OPEN;
+  }
+  get state(): CharacterStateId {
+    return this.lastState;
+  }
+
+  onStatus(cb: () => void): () => void {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+
+  async ensureRunning(): Promise<boolean> {
+    this.portFile = this.readPortFile();
+    if (this.portFile && (await this.tryConnect())) return true;
+    this.spawnCompanion();
+    for (let i = 0; i < 20; i++) {
+      await sleep(500);
+      const pf = this.readPortFile();
+      if (pf) {
+        this.portFile = pf;
+        if (await this.tryConnect()) return true;
+      }
+    }
+    this.log("Companion did not come up within 10s.");
+    return false;
+  }
+
+  send<T extends EventType>(type: T, payload: PayloadMap[T]): boolean {
+    if (!this.connected) {
+      this.log(`not connected — dropped ${type}`);
+      return false;
+    }
+    this.ws!.send(JSON.stringify(msg(type, "extension", payload)));
+    return true;
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    if (this.connected) this.send("companion.quit", { reason: "extension deactivated" });
+    this.ws?.close();
+    this.ws = null;
+  }
+
+  // ---------- internals ----------
+
+  private readPortFile(): PortFile | null {
+    try {
+      const p = portFilePath(os.homedir());
+      if (!existsSync(p)) return null;
+      return JSON.parse(readFileSync(p, "utf8")) as PortFile;
+    } catch {
+      return null;
+    }
+  }
+
+  private spawnCompanion(): void {
+    if (this.connected || this.spawning) return;
+    this.spawning = true;
+    const done = () => (this.spawning = false);
+
+    const override = vscode.workspace.getConfiguration("codePet").get<string>("companion.path", "");
+    if (this.ctx.extensionMode === vscode.ExtensionMode.Development) {
+      const repoRoot = path.resolve(this.ctx.extensionPath, "..", "..");
+      this.log(`spawn (dev): pnpm -F @codepet/companion start — cwd ${repoRoot}`);
+      spawn("pnpm", ["-F", "@codepet/companion", "start"], {
+        cwd: repoRoot,
+        detached: true,
+        stdio: "ignore",
+      })
+        .on("error", (e) => {
+          this.log(`spawn failed: ${e.message}`);
+          done();
+        })
+        .unref();
+      return;
+    }
+
+    const candidates = override
+      ? [override]
+      : process.platform === "darwin"
+        ? ["/Applications/CodePet Companion.app/Contents/MacOS/CodePet Companion"]
+        : [
+            path.join(
+              process.env.LOCALAPPDATA ?? "",
+              "Programs",
+              "CodePet Companion",
+              "CodePet Companion.exe",
+            ),
+          ];
+    const bin = candidates.find((c) => c && existsSync(c));
+    if (!bin) {
+      this.log(`Companion not installed. Tried: ${candidates.join(", ")}`);
+      void vscode.window
+        .showWarningMessage(
+          "CodePet: chưa tìm thấy app Companion. Hãy cài CodePet Companion hoặc đặt `codePet.companion.path`.",
+          "Mở settings",
+        )
+        .then((s) => {
+          if (s === "Mở settings")
+            void vscode.commands.executeCommand(
+              "workbench.action.openSettings",
+              "codePet.companion.path",
+            );
+        });
+      done();
+      return;
+    }
+    spawn(bin, [], { detached: true, stdio: "ignore" })
+      .on("error", (e) => this.log(`spawn failed: ${e.message}`))
+      .unref();
+    done();
+  }
+
+  private tryConnect(): Promise<boolean> {
+    return new Promise((resolve) => {
+      const pf = this.portFile;
+      if (!pf) return resolve(false);
+      const ws = new WebSocket(`ws://127.0.0.1:${pf.port}`);
+      let settled = false;
+      const fail = () => {
+        if (settled) return;
+        settled = true;
+        ws.terminate();
+        resolve(false);
+      };
+      const timer = setTimeout(fail, 3_000);
+
+      ws.on("open", () => {
+        ws.send(
+          JSON.stringify(
+            msg("hello", "extension", {
+              token: pf.token,
+              extVersion: this.ctx.extension?.packageJSON.version ?? "0.1.0",
+              vscodeVersion: vscode.version,
+              platform: process.platform,
+            }),
+          ),
+        );
+      });
+      ws.on("message", (d) => {
+        const parsed = parseMsg(String(d));
+        if (!parsed.ok) return;
+        const m = parsed.msg;
+        if (m.type === "hello.ack") {
+          settled = true;
+          clearTimeout(timer);
+          this.onConnected(ws);
+          resolve(true);
+          return;
+        }
+        if (m.type === "error") {
+          this.log(`companion refused: ${JSON.stringify(m.payload)}`);
+          fail();
+          return;
+        }
+        this.handle(m);
+      });
+      ws.on("error", (e) => {
+        this.log(`ws error: ${e.message}`);
+        fail();
+      });
+      ws.on("close", () => {
+        if (this.ws === ws) {
+          this.ws = null;
+          this.scheduleReconnect();
+        }
+      });
+    });
+  }
+
+  private onConnected(ws: WebSocket): void {
+    this.ws = ws;
+    this.retries = 0;
+    this.log(`connected to companion :${this.portFile?.port}`);
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.pingTimer = setInterval(() => this.send("ping", {} as never), 5_000);
+    this.listeners.forEach((l) => l());
+  }
+
+  private scheduleReconnect(): void {
+    this.listeners.forEach((l) => l());
+    if (this.disposed || this.retries >= 3) {
+      if (this.retries >= 3) this.log("reconnect: giving up after 3 retries.");
+      return;
+    }
+    this.retries += 1;
+    this.log(`reconnect attempt ${this.retries}/3 in ${2 * this.retries}s`);
+    setTimeout(() => {
+      this.portFile = this.readPortFile();
+      void this.tryConnect().then((ok) => {
+        if (!ok) {
+          this.spawnCompanion();
+          void this.tryConnect();
+        }
+      });
+    }, 2_000 * this.retries);
+  }
+
+  private handle(m: AnyMsg): void {
+    switch (m.type) {
+      case "ping":
+        this.send("pong", {} as never);
+        break;
+      case "status":
+        this.lastState = m.payload.state;
+        break;
+      case "interaction.stateChanged":
+        this.lastState = m.payload.to;
+        break;
+      case "companion.log":
+        this.log(`companion [${m.payload.level}] ${m.payload.msg}`);
+        return; // no UI refresh needed
+      default:
+        break;
+    }
+    this.listeners.forEach((l) => l());
+  }
+}

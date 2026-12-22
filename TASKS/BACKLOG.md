@@ -14,45 +14,45 @@
 - [x] `DOC-07` SETUP.md — môi trường dev 2 OS
 - [x] `DOC-08` REFERENCES.md — phân tích 3 ảnh design-image + áp dụng vào ANIMATION/DESIGN
 
-## 🔜 M1 — Scaffold monorepo, 2 process
+## 🔜 M1 — Scaffold monorepo, 2 process ✅ (2026-12-22)
 
-- [ ] `M1-01` pnpm workspace: `apps/`, `packages/`, `pnpm-workspace.yaml`, tsconfig base
-- [ ] `M1-02` `packages/shared`: event-protocol types + validator + config (port/token)
-- [ ] `M1-03` vitest workspace + eslint + prettier + CI stub
-- [ ] `M1-04` `apps/companion`: Electron Forge + Vite + TS template, blank window boot
-- [ ] `M1-05` companion main: WS server 127.0.0.1 + port.json + token handshake + heartbeat
-- [ ] `M1-06` `apps/vscode-extension`: template + activate/deactivate + Output channel
-- [ ] `M1-07` companion-manager: spawn (dev/app), health-check, reconnect ≤3 retries
-- [ ] `M1-08` protocol contract test (replay fixtures)
-- [ ] `M1-09` **Demo + AC checklist M1**
+- [x] `M1-01` pnpm workspace: `apps/`, `packages/`, `pnpm-workspace.yaml`, tsconfig base
+- [x] `M1-02` `packages/shared`: event-protocol types + validator + config (port/token)
+- [x] `M1-03` vitest workspace + prettier (eslint để M7; CI stub để M8)
+- [x] `M1-04` `apps/companion`: Electron Forge + Vite + TS template, blank window boot
+- [x] `M1-05` companion main: WS server 127.0.0.1 + port.json + token handshake + heartbeat
+- [x] `M1-06` `apps/vscode-extension`: esbuild bundle + activate/deactivate + Output channel
+- [x] `M1-07` companion-manager: spawn (dev/app), health-check, reconnect ≤3 retries
+- [x] `M1-08` protocol contract test (21 tests: shared 9 + companion 12, incl. ws handshake)
+- [x] `M1-09` **Demo + AC checklist M1** — `tools/smoke-client.mjs` pass toàn vòng hello→events→pong
 
-## M2 — Transparent Overlay
+## M2 — Transparent Overlay ✅ khung chính
 
-- [ ] `M2-01` overlay window config (transparent/frameless/aOT/band đáy workArea)
-- [ ] `M2-02` click-through mặc định + `forward:true` + hover toggle plumbing
-- [ ] `M2-03` debug sprite ô vuông 64px để test hit region
+- [x] `M2-01` overlay window config (transparent/frameless/aOT/band đáy workArea)
+- [x] `M2-02` click-through mặc định + `forward:true` + hover toggle plumbing (IPC `cp:interactive`)
+- [ ] `M2-03` debug sprite ô vuông 64px để test hit region (đã có hitAt + debug lines, chưa HUD)
 - [ ] `M2-04` setting `overlayBottomOffset` + apply hot-reload
 - [ ] `M2-05` test ma trận: macOS 1x/2x, Windows 100–150% DPI
 - [ ] `M2-06` **Demo + AC checklist M2**
 
 ## M3 — Sprite Renderer
 
-- [ ] `M3-01` metadata.json loader + validation (zod)
-- [ ] `M3-02` SpritePlayer (accumulator time, fps, loop, next)
-- [ ] `M3-03` OffscreenCanvas pre-decode cache + nearest-neighbor draw
+- [ ] `M3-01` metadata.json loader + validation (zod) — loader đã có (`src/sprites.ts`), chưa zod
+- [x] `M3-02` SpritePlayer (accumulator time, fps, loop, next) — bản gọn trong `frameAt()`
+- [ ] `M3-03` OffscreenCanvas pre-decode cache + nearest-neighbor draw (đã dùng `image-rendering: pixelated`)
 - [ ] `M3-04` rAF render loop + debug HUD (`?debug=1`)
 - [x] `M3-05` placeholder sheets (programmer art) đủ 10 states → `tools/gen-placeholder.mjs`
 - [ ] `M3-06` `tools/sprite-export.mjs` + `sprite-preview.html`
 - [ ] `M3-07` **Demo + AC checklist M3** (≥55fps, CPU <8%)
 
-## M4 — Movement & Behavior
+## M4 — Movement & Behavior ✅ phần core
 
-- [ ] `M4-01` movement-engine: walk/run + biên + turn
-- [ ] `M4-02` jump physics + squash/land
-- [ ] `M4-03` character state machine + priority table (ANIMATION §2)
-- [ ] `M4-04` autonomous scheduler (weighted random)
-- [ ] `M4-05` unit tests deterministic dt + snapshot
-- [ ] `M4-06` wire `command.state` / `command.emote`
+- [x] `M4-01` movement-engine: walk/run + biên + turn (`character-engine.ts` physics)
+- [x] `M4-02` jump physics + squash/land (gravity + vy; squash chờ art thật)
+- [x] `M4-03*` state machine đơn giản inline — priority table ANIMATION §2 chuẩn hoá ở M5
+- [x] `M4-04` autonomous scheduler (weighted random) — roamAI
+- [ ] `M4-05` unit tests deterministic dt + snapshot (mới có layout/frameAt tests)
+- [x] `M4-06` wire `command.state` / `command.emote` (engine.onEvent)
 - [ ] `M4-07` **Demo + AC checklist M4**
 
 ## M5 — Interaction & Bubble
@@ -95,11 +95,11 @@
 
 ## Art track (song song)
 
-- [ ] `ART-01` concept + turnaround Sakura — ⛔ BLOCKED: image models trả `Invalid credential` (cần fix key provider ảnh, hoặc user generate ngoài)
-- [ ] `ART-02` palette tokens 24 màu (theo concept được duyệt)
+- [x] `ART-01` concept + turnaround Sakura — ✅ `concept-sheet.png` (qwen-image-3.0-pro, user duyệt 22/12)
+- [ ] `ART-02` palette tokens 24 màu (theo concept được duyệt — swatch có sẵn ở đáy concept-sheet)
 - [x] `ART-03a` placeholder sheets đủ 10 states + metadata + preview (`tools/gen-placeholder.mjs`) [= M3-05]
-- [ ] `ART-03b` sheet idle/walk/run art thật (chờ ART-01)
-- [ ] `ART-04` sheets event states (work/confused/celebrate/sleep…)
+- [x] `ART-03b` sheet art thật: `sprite-idle-walk.png` + `sprite-actions.png` — cần stage slice→cell 64px để thay placeholder
+- [ ] `ART-04` sheets event states (work/confused/celebrate/sleep…) — chờ ART-03b staging
 - [ ] `ART-05` petal particles + bubble skin
 
 ## Icebox (v2+)

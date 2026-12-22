@@ -67,6 +67,15 @@ Lịch sử các quyết định thiết kế của CodePet. Format: **Bối c�
 
 ---
 
+## ADR-0008 — pnpm ≥12: `nodeLinker: hoisted` + allowlist build scripts
+
+- **Ngày:** 2026-12-22 · **Trạng thái:** ✅ Accepted (rút từ M1)
+- **Bối cảnh:** Electron Forge fail với default isolated linker ("node-linker must be hoisted"); pnpm 12 chặn postinstall (electron binary, esbuild) và move settings từ `package.json#pnpm`/`.npmrc` sang `pnpm-workspace.yaml`.
+- **Quyết định:** Cấu hình trong `pnpm-workspace.yaml`: `nodeLinker: hoisted`, `blockExoticSubdeps: false` + override `@electron/node-gyp` (git dep của electron deps), `allowBuilds` cho `electron|esbuild|electron-winstaller`. Không dùng `.npmrc` cho build settings.
+- **Hệ quả:** `node_modules` phẳng (Forge vui), install lại nhanh nhờ store. Cần Windows: squirrel maker đã có trong config nhưng chưa test (M8).
+
+---
+
 ## Đã loại bỏ (để tránh debates lại)
 
 | Phương án | Lý do loại |
