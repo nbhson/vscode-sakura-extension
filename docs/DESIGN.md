@@ -1,0 +1,117 @@
+# CodePet — Product & Character Design
+
+## 1. Nhân vật: Sakura
+
+**Concept:** cô gái chibi anime pixel, full-body, năng lượng "hoa anh đào" — dễ thương, tinh nghịch, đồng hành khi code.
+
+| Thuộc tính | Spec |
+|---|---|
+| Phong cách | Pixel art chibi, tỷ lệ đầu : thân = 1 : 1 |
+| Kích thước sprite cell | **64 × 64 px** (grid chuẩn), origin chân giữa |
+| Scale hiển thị | sm ×1.25 · md ×1.5 · lg ×2.0 (nearest-neighbor, không anti-alias) |
+| Tóc | Gradient **tím → cam** (theo sprite ref `Y0H-qT…`, pending xác nhận §1.1) |
+| Trang phục | **Hoodie trắng** + quần tối, giày thể thao hồng — cùng hệ "coder girl" |
+| Điểm nhấn | Antenna hair (ahoge) đổi theo mood; cánh hoa sakura rơi khi `celebrate` |
+| Palette | Xem §5 — thống nhất với theme light VS Code |
+
+### 1.1 Art direction — đang chờ chốt
+
+Ảnh tham chiếu trong [`design-image/`](../design-image) (chi tiết: [`REFERENCES.md`](REFERENCES.md)):
+- **Ứng viên sprite gốc:** chibi tóc tím-cam hoodie trắng (`Y0H-qT…`) — gần concept nhất.
+- **Chuẩn state/format:** trang Codex Pet Share "Arona" (`uW_2Zo…`) — ánh xạ state:
+  `idle·walk·run·jump·celebrate(=waving)·confused(=failed)·sleep(=waiting)·work(=review)`.
+- ⚠️ TODO `ART-01`: xác nhận dùng lại sheet có sẵn hay vẽ lại Sakura bản quyền riêng.
+
+**Persona (voice & tone):**
+- Ngắn, vui, không sáo rỗng. Ví dụ saved: `main.ts ✔` · build fail: `Ơ, lỗi gì kìa… 👀` · celebrate: `Yeay! Commit thôi 🌸`
+- Ngôn ngữ theo setting `codePet.language` (auto → theo locale VS Code).
+
+## 2. Character states
+
+State machine chi tiết + frames: [`ANIMATION.md`](ANIMATION.md).
+
+| State | Mô tả | Trigger chính |
+|---|---|---|
+| `idle` | Đứng thở, thi thoảng nghiêng đầu nhìn quanh | mặc định |
+| `walk` | Đi bộ chậm trái↔phải, quay đầu đổi hướng ở mép | random timer, `focus.changed` |
+| `run` | Chạy nhanh hơn, tóc bay | `terminal.run`, lệnh dài |
+| `jump` | Nảy tại chỗ / nảy khi đổi hướng | `build.result.ok`, emote |
+| `work` | Ngồi gõ bàn phím mini (pixel laptop) | `editor.saved`, typing activity |
+| `sleep` | Cuộn tròn, zZZ bubble | idle >5p, window mất focus lâu |
+| `confused` | Nghiêng đầu "?", đi vòng vòng nhỏ | `build.result.fail`, problems.errors>0 |
+| `celebrate` | Nhảy + tung cánh hoa | `git.committed`, build pass |
+| `dragged` | Treo lơ lửng, chân khuỳnh, mặt bất lực | user click-drag |
+| `petted` | Má hồng, nhích người | user click vào đầu |
+
+**Mood overlay** (không phải state, là bộ lọc biểu cảm): `happy | neutral | sad | focus` — đổi face layer trên cùng sprite.
+
+## 3. Hành vi & nhịp sống (behavior loop)
+
+```
+tick mỗi frame:
+  if userInteraction -> priority behavior (dragged/petted)
+  elif pendingEvent  -> event behavior (confused/celebrate/work…) có timeout về idle
+  else               -> autonomous schedule:
+       weighted random: idle 40% · walk 35% · look-around 10% · jump 5% · sleep (đêm/idle lâu)
+```
+
+- **Không cản trởcoding:** mọi animation không steal focus; overlay click-through ngoài vùng nhân vật; không âm thanh mặc định.
+- **Biên di chuyển:** chạy trong workArea, mép trái/phải → đổi hướng (không nhảy ra ngoài màn hình).
+- **Tốc độ:** calm 24px/s · normal 48px/s · hyper 96px/s (setting `codePet.speed`).
+
+## 4. UX trong VS Code
+
+### 4.1 Status Bar item
+```
+🌸 Sakura   (bên phải, priority thấp — không đẩy info khác đi)
+```
+- **Click** → quick-pick menu: `Ẩn/Hiện · Ngủ dậy · Đổi tên · Mở bảng cảm xúc (emote) · Settings`
+- Text phản ánh state: `🌸 Sakura` / `💤 Sakura` / `⚙️ Sakura đang code`
+
+### 4.2 Commands
+| Command | Mô tả |
+|---|---|
+| `CodePet: Toggle Sakura` | hiện/ẩn overlay |
+| `CodePet: Put Sakura to Sleep / Wake Up` | |
+| `CodePet: Rename…` | đổi tên, cập nhật bubble |
+| `CodePet: Send Emote…` | wave/shrug/heart/zzz |
+| `CodePet: Say Something…` | speech bubble tùy ý |
+| `CodePet: Open Companion` | spawn/mở app companion |
+| `CodePet: Show Logs` | Output channel |
+
+### 4.3 Onboarding (lần activate đầu)
+1. Toast: "Sakura đã tỉnh dậy 🌸" 
+2. Sakura tự walk từ mép trái vào giữa + wave.
+3. Bubble: "Click vào tớ nhé!" (dần tắt sau 3 lần interaction).
+
+### 4.4 Speech bubble
+- Bo góc pixel, đuôi chỉ vào đầu Sakura, max 2 dòng × 18 ký tự, tự tắt sau 2.5s, queue tối đa 2.
+
+## 5. Visual tokens
+
+```
+--cp-purple-500: #7C4DB8  (accent chính — tóc)
+--cp-orange-400: #F59E5B  (highlight tóc gradient)
+--cp-pink-300:   #F7A8B8  (giày, má hồng, chi tiết)
+--cp-white:      #F5F7FA  (hoodie)
+--cp-ink-900:    #2B2530  (outline, chữ)
+--cp-sky:        #BEE3F8  (mắt highlight)
+shadow bubble: 0 2px 0 rgba(43,37,48,.25) — kiểu pixel drop-shadow
+```
+
+Contrast text trong bubble ≥ 4.5:1 trên cả light/dark (dùng `--cp-ink-900` trên nền bubble `#FDE2E9`, hoặc white-on-`#5B3585` dark variant).
+
+## 6. Accessibility & etiquette
+
+- `codePet.enabled=false` → không spawn, không background process.
+- Reduced motion: follow OS `prefers-reduced-motion` → tắt jump/run, chỉ idle tĩnh.
+- Không bao giờ che menu/dialog VS Code: overlay band cao ≤ 200px đáy màn hình.
+- Mọi interaction có đường tắt command (không bắt buộc phải click nhân vật nhỏ).
+
+## 7. Definition of Done (v1 sản phẩm)
+
+- [ ] Sakura chạy nhảy mượt ≥ 55fps trên cả 2 OS, không giật VS Code
+- [ ] Click-through tuyệt đối ngoại trừ vùng nhân vật
+- [ ] Phản ứng đúng 6 events: save, active-editor, build ok/fail, focus, commit
+- [ ] Cài đặt: companion dmg/nsis + extension vsix, ≤ 5 phút từ tải về đến thấy Sakura đi lại
+- [ ] Uninstall sạch: không process mồ côi, không file rác

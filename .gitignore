@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+out/
+build/
+*.vsix
+*.fpm.bin
+
+# Electron Forge
+/.forge_build/
+
+# Caches
+.cache/
+.vite/
+*.tsbuildinfo
+
+# Runtime artifacts (dev local)
+.codepet/
+*.log
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+.idea/
+
+# Env
+.env
+.env.local

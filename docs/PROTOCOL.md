@@ -1,0 +1,106 @@
+# CodePet — Event Protocol (Extension ↔ Companion)
+
+WebSocket trên `ws://127.0.0.1:{port}`. Mọi message là JSON UTF-8, single-frame.
+Type định nghĩa tại `packages/shared/event-protocol`.
+
+## 1. Envelope
+
+```ts
+interface Msg<T extends EventType = EventType> {
+  v: 1;                 // protocol version
+  id: string;           // uuid, để ack/reply
+  ts: number;           // epoch ms
+  from: "extension" | "companion";
+  type: T;
+  payload: PayloadMap[T];
+}
+```
+
+## 2. Lifecycle messages
+
+### `hello` (bắt buộc, đầu tiên từ extension)
+```json
+{ "v":1, "id":"…", "ts":… , "from":"extension", "type":"hello",
+  "payload": { "token": "…", "extVersion": "0.1.0", "vscodeVersion": "1.96", "platform": "darwin" } }
+```
+Companion trả `hello.ack` hoặc đóng kết nối nếu token sai.
+
+### Heartbeat
+`ping` / `pong` mỗi **5s** từ cả hai phía. Im lặng **15s** ⇒ coi như đứt.
+
+### Lifecycle khác
+| type | dir | payload | ý nghĩa |
+|---|---|---|---|
+| `companion.spawn` | ext→cmp | `{ mode: "dev"\|"app" }` | ext yêu cầu OS spawn (thực tế ext tự spawn process) |
+| `companion.quit` | ext→cmp | `{ reason }` | graceful shutdown |
+| `status` | cmp→ext | `{ state, overlayVisible, port }` | companion báo trạng thái định kỳ + khi connect |
+
+## 3. Editor / workspace events (ext → cmp)
+
+| type | payload | Trigger | Sakura phản ứng |
+|---|---|---|---|
+| `editor.saved` | `{ name, lang, linesAdded? }` | onDidSaveTextDocument | `work` → bubble "Đã lưu {name}" |
+| `editor.active` | `{ name, lang }` | onDidChangeActiveTextEditor | quay đầu nhìn, đổi mood theo lang |
+| `editor.closed` | `{ name }` | tab đóng | `idle` |
+| `terminal.run` | `{ cmd }` | task started | `run` (chạy theo hướng đi cmd gợi ý) |
+| `build.result` | `{ ok: bool, exitCode?, summary? }` | task ended / problems count | ok → `celebrate`; fail → `confused` + bubble lỗi |
+| `problems.count` | `{ errors, warnings }` | onDidChangeDiagnostics (debounce 3s) | errors>0 → `worried` |
+| `git.committed` | `{ hash?, files }` | (M6+, qua command wrap) | `celebrate` + nhảy |
+| `debug.paused` | `{ reason }` | onDidStopDebugging | `sleep` rụt rè |
+| `focus.changed` | `{ focused: bool }` | onDidChangeWindowState | mất focus lâu → `sleep`; về → `wake` |
+| `idle.tick` | `{ seconds }` | extension-side timer >5p | `sleep` |
+
+## 4. Control messages (ext → cmp)
+
+| type | payload |
+|---|---|
+| `command.state` | `{ state: CharacterStateId, force?: true }` |
+| `command.emote` | `{ emote: "wave"\|"shrug"\|"heart"\|"zzz" }` |
+| `command.speech` | `{ text, ms? }` |
+| `command.settings` | `{ speed?, size?, sound?, language?, name? }` → hot-apply, companion persist lại |
+| `command.visibility` | `{ visible: bool }` |
+| `command.mood` | `{ mood: "happy"\|"neutral"\|"sad"\|"focus" }` |
+
+## 5. Interaction events (cmp → ext)
+
+| type | payload | Extension làm gì |
+|---|---|---|
+| `interaction.clicked` | `{ where: "head"\|"body", pos }` | output channel log, optional command |
+| `interaction.dragged` | `{ from, to }` | — |
+| `interaction.stateChanged` | `{ from, to, reason }` | update status bar text |
+| `companion.log` | `{ level, msg }` | ghi vào Output channel "CodePet" |
+
+## 6. Handshake & security
+
+- **Port**: mặc định `49310` (`codepet` trên keypad 😄). Nếu bận → scan +49311..49319; extension đọc từ file `~/.codepet/port.json` (quyền 0600).
+- **Token**: companion sinh random 32-byte khi start, ghi vào `port.json`. Extension đọc file → gửi trong `hello`. Chỉ nhận kết nối loopback.
+- Không bind ngoài 127.0.0.1. Không TLS (loopback + token đủ cho v1).
+
+## 7. Versioning
+
+- `v` trong envelope. Companion nhận `v` khác ⇒ trả `error { code: "VERSION_MISMATCH" }` rồi vẫn xử lý graceful degrade (chỉ lifecycle).
+- Thêm event type mới = **không** tăng `v`. Đổi semantics = tăng `v`.
+
+## 8. TS sketch (`packages/shared/event-protocol`)
+
+```ts
+export type EventType =
+  | "hello" | "hello.ack" | "ping" | "pong" | "status" | "error"
+  | "companion.quit" | "command.state" | "command.emote" | "command.speech"
+  | "command.settings" | "command.visibility" | "command.mood"
+  | "editor.saved" | "editor.active" | "editor.closed" | "terminal.run"
+  | "build.result" | "problems.count" | "git.committed" | "debug.paused"
+  | "focus.changed" | "idle.tick"
+  | "interaction.clicked" | "interaction.dragged" | "interaction.stateChanged"
+  | "companion.log";
+
+export interface PayloadMap { /* per-type interfaces, xem bảng trên */ }
+
+export const msg = <T extends EventType>(type: T, payload: PayloadMap[T]) => …
+```
+
+## 9. Test plan
+
+- Unit: validator envelope + từng payload (vitest).
+- Contract test: script `packages/shared/event-protocol/__tests__/replay.ts` phát lại fixture JSON qua server mock.
+- Golden trace cho scenarios: save-file, build-fail, click-head.
