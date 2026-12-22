@@ -295,20 +295,25 @@ function writeStrip(file, cells) {
 }
 
 /** Chỉ giữ connected component lớn nhất (thân) — vứt số frame sót, gạch bóng đất, sparkle rời. */
+/** Giữ blob lớn nhất + mọi blob "nhân vật" cỡ vừa (≥8% blob lớn) — KHÔNG phải màu
+ *  nền kem/trắng. Pose nằm (sleep) có thân/chà rời khỏi đầu → giữ lại; mảng trắng
+ *  kẹt giữa 2 chân (nền) vẫn bị vứt vì avg màu gần trắng. */
 function keepLargestBlob(img) {
   const n = img.w * img.h;
   const label = new Int32Array(n).fill(-1);
-  let best = -1, bestSize = 0, cur = 0;
   const stack = [];
+  let cur = 0;
+  const stats = []; // {size, sr, sg, sb}
   for (let k = 0; k < n; k++) {
     if (label[k] >= 0 || img.px[k * 4 + 3] <= 24) continue;
-    let size = 0;
+    let size = 0, sr = 0, sg = 0, sb = 0;
     stack.length = 0;
     stack.push(k);
     label[k] = cur;
     while (stack.length) {
       const p = stack.pop();
       size++;
+      sr += img.px[p * 4]; sg += img.px[p * 4 + 1]; sb += img.px[p * 4 + 2];
       const x = p % img.w, y = (p / img.w) | 0;
       for (const q of [x > 0 ? p - 1 : -1, x < img.w - 1 ? p + 1 : -1, y > 0 ? p - img.w : -1, y < img.h - 1 ? p + img.w : -1])
         if (q >= 0 && label[q] < 0 && img.px[q * 4 + 3] > 24) {
@@ -316,13 +321,19 @@ function keepLargestBlob(img) {
           stack.push(q);
         }
     }
-    if (size > bestSize) {
-      bestSize = size;
-      best = cur;
-    }
+    stats.push({ size, sr, sg, sb });
     cur++;
   }
-  for (let k = 0; k < n; k++) if (label[k] !== best) img.px[k * 4 + 3] = 0;
+  let largest = 0;
+  for (const s of stats) if (s.size > largest) largest = s.size;
+  const keep = new Uint8Array(stats.length);
+  stats.forEach((s, i) => {
+    const ar = s.sr / s.size, ag = s.sg / s.size, ab = s.sb / s.size;
+    const nearWhite = ar > 236 && ag > 236 && ab > 230 && Math.max(ar, ag, ab) - Math.min(ar, ag, ab) < 14;
+    if (s.size === largest) keep[i] = 1; // thân chính luôn giữ
+    else if (!nearWhite && s.size >= Math.max(60, largest * 0.08)) keep[i] = 1; // bộ rời có màu
+  });
+  for (let k = 0; k < n; k++) if (!keep[label[k]]) img.px[k * 4 + 3] = 0;
   return img;
 }
 
@@ -368,12 +379,21 @@ function removeThinLightColumns(img) {
   return img;
 }
 
-/** Full pipeline: flood → phá sàn sớm → đục → flood² → cột sáng mỏng → giữ thân → cắt thảm. */
+/** Full pipeline cho strip idle/walk (nhiều frame, còn sót vạch separator teal giữa frame). */
 function stage(img) {
   return removeFootShadow(
     keepLargestBlob(
       removeThinLightColumns(removeBackground(punchFloor(removeFootShadow(removeBackground(img))))),
     ),
+    true,
+  );
+}
+
+/** Pipeline cho tile action đơn-frame: crop ĐÃ nằm trong grid-line nên không có separator
+ *  → bỏ removeThinLightColumns, tránh nó khoét cột trắng giữa thân (seam pose sleep). */
+function stageAction(img) {
+  return removeFootShadow(
+    keepLargestBlob(removeBackground(punchFloor(removeFootShadow(removeBackground(img))))),
     true,
   );
 }
@@ -433,7 +453,7 @@ for (let r = 0; r < 3; r++)
   for (let c = 0; c < 3; c++) {
     const x0 = Math.round(c * TW + TW * 0.02), x1 = Math.round((c + 1) * TW - TW * 0.02);
     const y0 = Math.round(r * TH + TH * 0.04), y1 = Math.round((r + 1) * TH - TH * 0.13); // cắt grid-line trên + label dưới
-    tiles.push(toCell(stage(crop(ac, x0, y0, x1, y1))));
+    tiles.push(toCell(stageAction(crop(ac, x0, y0, x1, y1))));
   }
 // thứ tự tile theo prompt: 0 idle,1 run right,2 run left,3 waving,4 jumping,5 failed,6 waiting,7 sleeping,8 working
 const map = {
