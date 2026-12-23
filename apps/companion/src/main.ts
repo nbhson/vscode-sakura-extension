@@ -20,6 +20,37 @@ let followFocus = true; // codePet.followVsCodeFocus — false = pet visible on 
 let hideTimer: NodeJS.Timeout | undefined;
 /** px từ đáy screen lên "sàn" pet đứng (vscode status bar + fine-tune). */
 let floorOffset = STATUS_BAR_HEIGHT;
+/** Rect DIP của cửa sổ VS Code (extension gửi) — basis chọn display khi multi-monitor. */
+let lastVscodeBounds: { x: number; y: number; width: number; height: number } | null = null;
+let lastStatusBarTopY: number | null = null;
+
+/** workArea của display CHỨA VS Code (không phải màn hình chính) — sàn phải tính từ đây. */
+function overlayWorkArea(): Electron.Rectangle {
+  const d = lastVscodeBounds
+    ? screen.getDisplayMatching(lastVscodeBounds)
+    : screen.getPrimaryDisplay();
+  return d.workArea;
+}
+
+/** Multi-monitor: dời overlay sang đúng display VS Code đang nằm (no-op nếu đã đúng). */
+function syncOverlayToVscodeDisplay(): void {
+  if (!win || win.isDestroyed() || !lastVscodeBounds) return;
+  const wa = overlayWorkArea();
+  const b = win.getBounds();
+  const same =
+    Math.abs(b.x - wa.x) < 2 &&
+    Math.abs(b.y - wa.y) < 2 &&
+    Math.abs(b.width - wa.width) < 2 &&
+    Math.abs(b.height - wa.height) < 2;
+  if (same) return;
+  win.setBounds({
+    x: Math.round(wa.x),
+    y: Math.round(wa.y),
+    width: Math.round(wa.width),
+    height: Math.round(wa.height),
+  });
+  notifyGeometry();
+}
 
 function loadRenderer(window: BrowserWindow) {
   if (typeof MAIN_WINDOW_VITE_DEV_SERVER_URL === "string" && MAIN_WINDOW_VITE_DEV_SERVER_URL) {
@@ -101,9 +132,24 @@ if (!gotTheLock) {
         } else win?.hide();
       }
       if (m.type === "command.settings") {
+        if (
+          m.payload.vscodeBounds &&
+          typeof m.payload.vscodeBounds.width === "number" &&
+          typeof m.payload.vscodeBounds.height === "number"
+        ) {
+          lastVscodeBounds = m.payload.vscodeBounds;
+          syncOverlayToVscodeDisplay();
+          if (lastStatusBarTopY !== null) {
+            //Display đổi → đáy sàn đổi, tính lại offset theo workArea mới.
+            const wa = overlayWorkArea();
+            applyFloorOffset(wa.y + wa.height - lastStatusBarTopY);
+          }
+        }
         if (typeof m.payload.statusBarTopY === "number") {
-          // Sàn = mép trên status bar VS Code, quy về offset từ đáy overlay window.
-          const wa = screen.getPrimaryDisplay().workArea;
+          // Sàn = mép trên status bar VS Code, quy về offset từ đáy overlay window
+          // của display chứa VS Code (multi-monitor).
+          lastStatusBarTopY = m.payload.statusBarTopY;
+          const wa = overlayWorkArea();
           applyFloorOffset(wa.y + wa.height - m.payload.statusBarTopY);
         } else if (typeof m.payload.bottomOffset === "number") {
           applyFloorOffset(m.payload.bottomOffset);

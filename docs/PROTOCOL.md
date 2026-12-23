@@ -57,7 +57,7 @@ Companion trả `hello.ack` hoặc đóng kết nối nếu token sai.
 | `command.state` | `{ state: CharacterStateId, force?: true }` |
 | `command.emote` | `{ emote: "wave"\|"shrug"\|"heart"\|"zzz" }` |
 | `command.speech` | `{ text, ms? }` |
-| `command.settings` | `{ speed?, size?, sound?, language?, name? }` → hot-apply, companion persist lại |
+| `command.settings` | `{ speed?, size?, sound?, language?, name?, bottomOffset?, followFocus?, statusBarTopY?, vscodeBounds? }` → hot-apply, companion persist lại. `vscodeBounds` = rect DIP cửa sổ VS Code (`{x,y,width,height}`) — companion dời overlay sang display chứa rect đó (multi-monitor) |
 | `command.visibility` | `{ visible: bool }` |
 | `command.mood` | `{ mood: "happy"\|"neutral"\|"sad"\|"focus" }` |
 

@@ -83,6 +83,10 @@ export interface PayloadMap {
      *  polls real window bounds, so the pet stands on the bar even when the window
      *  floats above the screen bottom. Companion converts to its own floor offset. */
     statusBarTopY?: number;
+    /** Abs screen rect (DIP, top-origin) of the VS Code window. Multi-monitor: the
+     *  companion moves its overlay onto the display containing this rect so the pet
+     *  never lags behind on the primary screen. */
+    vscodeBounds?: { x: number; y: number; width: number; height: number };
     /** Hide the pet when VS Code loses focus (default true). */
     followFocus?: boolean;
   };

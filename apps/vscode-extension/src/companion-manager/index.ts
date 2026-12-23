@@ -14,6 +14,7 @@ import {
   type PayloadMap,
   type PortFile,
 } from "@codepet/shared";
+import { startVscodeBoundsWatcher } from "./win-bounds";
 
 type Log = (m: string) => void;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -45,7 +46,9 @@ export class CompanionManager {
   private pingTimer: NodeJS.Timeout | undefined;
   private floorTimer: NodeJS.Timeout | undefined;
   private lastFloorY = Number.NaN;
+  private lastBoundsKey = "";
   private spawning = false;
+  private killBoundsWatcher: (() => void) | null = null;
 
   constructor(
     private ctx: vscode.ExtensionContext,
@@ -94,6 +97,8 @@ export class CompanionManager {
     this.disposed = true;
     if (this.pingTimer) clearInterval(this.pingTimer);
     if (this.floorTimer) clearInterval(this.floorTimer);
+    if (this.killBoundsWatcher) this.killBoundsWatcher();
+    this.killBoundsWatcher = null;
     if (this.connected) this.send("companion.quit", { reason: "extension deactivated" });
     this.ws?.close();
     this.ws = null;
@@ -236,7 +241,24 @@ export class CompanionManager {
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = setInterval(() => this.send("ping", {} as never), 5_000);
     this.startFloorTracking();
+    this.startBoundsWatcher();
     this.listeners.forEach((l) => l());
+  }
+
+  /**
+   * win32 multi-monitor: companion không tự biết VS Code đang ở màn hình nào →
+   * watcher PowerShell báo rect cửa sổ Code (DIP) mỗi lần đổi, gửi qua
+   * command.settings.vscodeBounds để overlay nhảy theo đúng display.
+   * (macOS đã có luồng pushFloor riêng.)
+   */
+  private startBoundsWatcher(): void {
+    if (process.platform !== "win32" || this.killBoundsWatcher) return;
+    this.killBoundsWatcher = startVscodeBoundsWatcher(
+      (b) => {
+        if (this.connected) this.send("command.settings", { vscodeBounds: b });
+      },
+      (m) => this.log(`win-bounds: ${m}`),
+    );
   }
 
   /**
@@ -262,10 +284,16 @@ export class CompanionManager {
       "end tell",
     ].join("\n");
     return new Promise((resolve) => {
-      const args = script.split("\n").map((l) => `-e ${JSON.stringify(l)}`).join(" ");
+      const args = script
+        .split("\n")
+        .map((l) => `-e ${JSON.stringify(l)}`)
+        .join(" ");
       exec(`osascript ${args}`, { timeout: 1500 }, (err, out) => {
         if (err) return resolve(); // chưa grant Automation quyền / không có window → giữ sàn cũ
-        const n = out.trim().split(/[\s,]+/).map(Number);
+        const n = out
+          .trim()
+          .split(/[\s,]+/)
+          .map(Number);
         if (n.length !== 4 || n.some(Number.isNaN)) return resolve();
         const winY = n[1] ?? 0;
         const winH = n[3] ?? 0;
@@ -273,9 +301,13 @@ export class CompanionManager {
           .getConfiguration("codePet")
           .get<number>("overlayBottomOffset", 40);
         const topY = winY + winH - 24 - fine; // mép trên status bar (+ fine-tune)
-        if (Math.abs(topY - this.lastFloorY) < 2) return resolve();
+        const bounds = { x: n[0] ?? 0, y: winY, width: n[2] ?? 0, height: winH };
+        const boundsKey = `${bounds.x},${bounds.y},${bounds.width},${bounds.height}`;
+        if (Math.abs(topY - this.lastFloorY) < 2 && boundsKey === this.lastBoundsKey)
+          return resolve();
         this.lastFloorY = topY;
-        this.send("command.settings", { statusBarTopY: topY });
+        this.lastBoundsKey = boundsKey;
+        this.send("command.settings", { statusBarTopY: topY, vscodeBounds: bounds });
         resolve();
       });
     });
