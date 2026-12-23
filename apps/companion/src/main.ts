@@ -5,6 +5,13 @@ import { STATUS_BAR_HEIGHT, type AnyMsg } from "@codepet/shared";
 import { startCompanionServer, type CompanionServerHandle } from "./ws-server";
 import { createOverlayWindow } from "./overlay-window";
 
+// Single-instance guard: the extension auto-spawns the companion, so a manual
+// launch must not render a duplicate pet (2 overlays = 2 Sakuras on screen).
+// Electron's lock is keyed on userData (%APPDATA%\CodePet Companion) — identical
+// for every launch of this exe regardless of who spawns it. losers must NOT run
+// any startup code below (app.quit() alone doesn't cancel whenReady in time).
+const gotTheLock = app.requestSingleInstanceLock();
+
 let server: CompanionServerHandle | null = null;
 let win: BrowserWindow | null = null;
 /** Pet lives "inside" VS Code: overlay follows VS Code focus (ADR-0001 hybrid). */
@@ -61,86 +68,95 @@ function activateVsCode() {
   );
 }
 
-app.whenReady().then(async () => {
-  // Dev host (Electron chạy thẳng từ forge start) không có LSUIElement trong
-  // Info.plist → ẩn Dock runtime để giống bản packaged: không icon trên Dock.
-  if (process.platform === "darwin") app.dock?.hide();
-  win = createOverlayWindow(path.join(__dirname, "preload.js"));
-  loadRenderer(win);
-  win.on("resized", notifyGeometry);
-  win.once("show", notifyGeometry);
-
-  server = await startCompanionServer({
-    homeDir: app.getPath("home"),
-    version: app.getVersion(),
+if (!gotTheLock) {
+  app.quit();
+} else {
+  // Second launch attempt → wake the existing overlay instead of duplicating it.
+  app.on("second-instance", () => {
+    if (win && !win.isDestroyed()) win.showInactive();
   });
-  console.log(`codepet companion: ws://127.0.0.1:${server.port}`);
 
-  server.onMessage((m: AnyMsg) => {
-    win?.webContents.send("cp:msg", m);
-    if (m.type === "companion.quit") app.quit();
-    if (m.type === "command.visibility") {
-      if (m.payload.visible) {
-        win?.showInactive();
-        notifyGeometry();
-      } else win?.hide();
-    }
-    if (m.type === "command.settings") {
-      if (typeof m.payload.statusBarTopY === "number") {
-        // Sàn = mép trên status bar VS Code, quy về offset từ đáy overlay window.
-        const wa = screen.getPrimaryDisplay().workArea;
-        applyFloorOffset(wa.y + wa.height - m.payload.statusBarTopY);
-      } else if (typeof m.payload.bottomOffset === "number") {
-        applyFloorOffset(m.payload.bottomOffset);
-      }
-      if (typeof m.payload.followFocus === "boolean") {
-        followFocus = m.payload.followFocus;
-        if (followFocus && !vsCodeFocused) scheduleHideWhenIdle();
-        if (!followFocus && win && !win.isVisible()) {
-          win.showInactive();
+  app.whenReady().then(async () => {
+    // Dev host (Electron chạy thẳng từ forge start) không có LSUIElement trong
+    // Info.plist → ẩn Dock runtime để giống bản packaged: không icon trên Dock.
+    if (process.platform === "darwin") app.dock?.hide();
+    win = createOverlayWindow(path.join(__dirname, "preload.js"));
+    loadRenderer(win);
+    win.on("resized", notifyGeometry);
+    win.once("show", notifyGeometry);
+
+    server = await startCompanionServer({
+      homeDir: app.getPath("home"),
+      version: app.getVersion(),
+    });
+    console.log(`codepet companion: ws://127.0.0.1:${server.port}`);
+
+    server.onMessage((m: AnyMsg) => {
+      win?.webContents.send("cp:msg", m);
+      if (m.type === "companion.quit") app.quit();
+      if (m.type === "command.visibility") {
+        if (m.payload.visible) {
+          win?.showInactive();
           notifyGeometry();
+        } else win?.hide();
+      }
+      if (m.type === "command.settings") {
+        if (typeof m.payload.statusBarTopY === "number") {
+          // Sàn = mép trên status bar VS Code, quy về offset từ đáy overlay window.
+          const wa = screen.getPrimaryDisplay().workArea;
+          applyFloorOffset(wa.y + wa.height - m.payload.statusBarTopY);
+        } else if (typeof m.payload.bottomOffset === "number") {
+          applyFloorOffset(m.payload.bottomOffset);
+        }
+        if (typeof m.payload.followFocus === "boolean") {
+          followFocus = m.payload.followFocus;
+          if (followFocus && !vsCodeFocused) scheduleHideWhenIdle();
+          if (!followFocus && win && !win.isVisible()) {
+            win.showInactive();
+            notifyGeometry();
+          }
         }
       }
-    }
-    if (m.type === "focus.changed") {
-      vsCodeFocused = m.payload.focused;
-      if (vsCodeFocused) {
-        if (hideTimer) clearTimeout(hideTimer);
-        if (win && !win.isVisible()) {
-          win.showInactive();
-          notifyGeometry();
+      if (m.type === "focus.changed") {
+        vsCodeFocused = m.payload.focused;
+        if (vsCodeFocused) {
+          if (hideTimer) clearTimeout(hideTimer);
+          if (win && !win.isVisible()) {
+            win.showInactive();
+            notifyGeometry();
+          }
+        } else {
+          scheduleHideWhenIdle();
         }
-      } else {
-        scheduleHideWhenIdle();
       }
-    }
+    });
+
+    // Overlay itself focused (user grabbing the pet) counts as "still in VS Code context".
+    win.on("blur", () => {
+      if (!vsCodeFocused) scheduleHideWhenIdle();
+    });
+
+    // Renderer → extension (interaction events), forwarded over WS.
+    ipcMain.on("cp:interaction", (_e, m: AnyMsg) => server?.broadcast(m));
+
+    // Pointer hover handoff: renderer asks main to enable/disable click-through.
+    ipcMain.on("cp:interactive", (e, interactive: boolean) => {
+      const bw = BrowserWindow.fromWebContents(e.sender);
+      if (!bw) return;
+      if (interactive) bw.setIgnoreMouseEvents(false);
+      else bw.setIgnoreMouseEvents(true, { forward: true });
+    });
+
+    ipcMain.on("cp:poke-vscode", () => {
+      win?.webContents.send("cp:poke");
+      activateVsCode();
+    });
   });
 
-  // Overlay itself focused (user grabbing the pet) counts as "still in VS Code context".
-  win.on("blur", () => {
-    if (!vsCodeFocused) scheduleHideWhenIdle();
+  app.on("window-all-closed", () => app.quit());
+
+  app.on("before-quit", () => {
+    void server?.close();
+    server = null;
   });
-
-  // Renderer → extension (interaction events), forwarded over WS.
-  ipcMain.on("cp:interaction", (_e, m: AnyMsg) => server?.broadcast(m));
-
-  // Pointer hover handoff: renderer asks main to enable/disable click-through.
-  ipcMain.on("cp:interactive", (e, interactive: boolean) => {
-    const bw = BrowserWindow.fromWebContents(e.sender);
-    if (!bw) return;
-    if (interactive) bw.setIgnoreMouseEvents(false);
-    else bw.setIgnoreMouseEvents(true, { forward: true });
-  });
-
-  ipcMain.on("cp:poke-vscode", () => {
-    win?.webContents.send("cp:poke");
-    activateVsCode();
-  });
-});
-
-app.on("window-all-closed", () => app.quit());
-
-app.on("before-quit", () => {
-  void server?.close();
-  server = null;
-});
+}
