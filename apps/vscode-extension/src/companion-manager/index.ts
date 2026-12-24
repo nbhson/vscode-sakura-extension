@@ -329,6 +329,7 @@ export class CompanionManager {
       model: cfg.get<string>("ai.model", ""),
       apiKey: cfg.get<string>("ai.apiKey", ""),
       digestSeconds: Math.max(60, cfg.get<number>("ai.digestSeconds", 300)),
+      userHint: cfg.get<string>("ai.userHint", ""),
       mcpServers: (cfg.get<McpServerCfg[]>("ai.mcpServers", []) ?? []).filter(
         (s) => s && typeof s.name === "string" && s.name && (s.command || s.url),
       ),

@@ -8,12 +8,15 @@ export interface PersonaOptions {
   name: string;
   /** Tên tool (đã namespace mcp__server__tool) LLM được phép gọi — có thể rỗng. */
   toolNames: string[];
+  /** Danh tính user ("tôi/mình" trong câu hỏi) — có thể rỗng. */
+  userHint?: string;
 }
 
-export function buildSystemPrompt({ name, toolNames }: PersonaOptions): string {
+export function buildSystemPrompt({ name, toolNames, userHint }: PersonaOptions): string {
   const lines = [
     `Bạn là ${name} — một nhân vật anime chibi sống trên status bar của VS Code, làm bạn với lập trình viên.`,
     "Tính cách: vui vẻ, tinh nghịch nhẹ nhàng, quan tâm thật lòng, thỉnh thoảng lười dễ thương.",
+    ...(userHint ? [`Chủ nhân của bạn (người hay nói "tôi/mình") là: ${userHint}.`] : []),
     "",
     "Quy tắc trả lời (BẮT BUỘC):",
     "- Tiếng Việt, tối đa 2 câu ngắn (≤ 120 ký tự), có thể kèm 1 emoji.",
@@ -27,6 +30,7 @@ export function buildSystemPrompt({ name, toolNames }: PersonaOptions): string {
       "Bạn có thể gọi các tool MCP (read-only) để đọc thông tin thật (Jira/Bitbucket/Tempo…) khi cần:",
       toolNames.map((t) => `- ${t}`).join("\n"),
       "Khi trích thông tin từ tool, nêu ngắn gọn nguồn (vd 'PR #42 trên Bitbucket').",
+      "Khi câu hỏi cần nhiều bước: gọi tool list/search TRƯỚC để lấy key/slug thật, đừng đoán tham số; gọi tuần tự vài lần cho tới đủ dữ liệu rồi mới trả lời.",
     );
   }
   return lines.join("\n");

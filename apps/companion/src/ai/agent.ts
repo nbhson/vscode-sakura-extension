@@ -203,6 +203,7 @@ export class AiAgent {
         content: buildSystemPrompt({
           name: this.deps.characterName?.() ?? "Sakura",
           toolNames: (tools ?? []).map((t) => t.function.name),
+          userHint: this.cfg.userHint,
         }),
       },
       {

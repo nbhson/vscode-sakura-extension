@@ -132,6 +132,11 @@
           "maximum": 3600,
           "markdownDescription": "Chu kỳ gộp hoạt động (save/commit/build…) thành digest gửi LLM, tính bằng giây."
         },
+        "codePet.ai.userHint": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Danh tính của bạn (email / username) để Sakura hiểu \"tôi/mình\" trong câu hỏi, vd `son.nguyen@iconplc.com` — giúp khớp author khi đếm PR, worklog."
+        },
         "codePet.ai.mcpServers": {
           "type": "array",
           "default": [],
