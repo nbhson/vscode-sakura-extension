@@ -63,7 +63,7 @@
 - [x] `M5-04` emit interaction events → extension log (Output channel ghi clicked/dragged)
 - [x] `M5-05` reduced-motion fallback (`codePet.reducedMotion`: bỏ chạy/nhảy/bounce/đu, ease tức thì)
 - [ ] `M5-06` **Demo + AC checklist M5**
-- [x] `M5-07` ✨ **cursor-hang**: chuột idle ≥ `codePet.cursorHang.idleSeconds` (mặc định 30s) trong VS Code → Sakura chase→climb→hang vào con trỏ; chuột di chuyển/scroll/gõ (`user.activity`) → fall→land→đi tiếp. Main poll `screen.getCursorScreenPoint()` 2Hz/10Hz(hang-mode), pure logic `src/cursor-hang.ts` + tests. Art 4 state mới chờ `sprite-hang.png` (engine tự fallback pose cũ)
+- [x] `M5-07` ✨ **cursor-hang**: chuột idle ≥ `codePet.cursorHang.idleSeconds` (mặc định 30s) trong VS Code → Sakura chase→climb→hang vào con trỏ; chuột di chuyển/scroll/gõ (`user.activity`) → fall→land→đi tiếp. Main poll `screen.getCursorScreenPoint()` 2Hz/10Hz(hang-mode), pure logic `src/cursor-hang.ts` + tests. Art 4 state mới ĐÃ stage từ `sprite-hang.png` (ART-06)
 
 ## M6 — VS Code Integration ✅ (2026-12-24)
 
@@ -101,7 +101,7 @@
 - [x] `ART-03a` placeholder sheets đủ 10 states + metadata + preview (`tools/gen-placeholder.mjs`) [= M3-05]
 - [x] `ART-03b` sheet art thật: `sprite-idle-walk.png` + `sprite-actions.png` — cần stage slice→cell 64px để thay placeholder
 - [ ] `ART-04` sheets event states (work/confused/celebrate/sleep…) — chờ ART-03b staging
-- [ ] `ART-06` `sprite-hang.png` (6 pose 1 hàng: hang/climb/fall/land/dragged/petted) — pipeline `stage-sprites.mjs` §2b SẴN SÀNG; đang CHẶN: chưa có image model khả dụng (net-gate không có image API, opencode/* thiếu credential)
+- [x] `ART-06` `sprite-hang.png` (6 pose 1 hàng: hang/climb/fall/land/dragged/petted) — gen bằng `tools/gen-art.mjs` (gọi thẳng qwen-cloud compatible-mode, format DashScope multimodal) + stage §2b → `real-hang/climb/fall/land.png`, `real-dragged/petted.png` thay pose tạm
 - [ ] `ART-05` petal particles + bubble skin
 
 ## Icebox (v2+)

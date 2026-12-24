@@ -80,6 +80,30 @@
       "fps": 1,
       "loop": false,
       "frames": 1
+    },
+    "hang": {
+      "sheet": "real-hang.png",
+      "fps": 1,
+      "loop": true,
+      "frames": 1
+    },
+    "climb": {
+      "sheet": "real-climb.png",
+      "fps": 1,
+      "loop": true,
+      "frames": 1
+    },
+    "fall": {
+      "sheet": "real-fall.png",
+      "fps": 1,
+      "loop": false,
+      "frames": 1
+    },
+    "land": {
+      "sheet": "real-land.png",
+      "fps": 1,
+      "loop": true,
+      "frames": 1
     }
   }
 }

@@ -10,7 +10,8 @@ Tất cả thay đổi đáng chú ý của CodePet. Format theo [Keep a Changel
   di chuột/scroll/click/gõ phím (`user.activity`) → buông, rơi (`fall`), tiếp đất (`land`) rồi đi tiếp.
   Main process poll `screen.getCursorScreenPoint()` 2Hz (10Hz khi đang đu), pure logic
   `apps/companion/src/cursor-hang.ts` + 13 unit tests. 4 state mới `hang|climb|fall|land`
-  (art chờ `sprite-hang.png` — engine tự fallback pose cũ, `tools/stage-sprites.mjs` §2b sẵn sàng stage).
+  có art thật: `sprite-hang.png` (qwen-image-3.0-pro qua `tools/gen-art.mjs`) → stage §2b
+  thành `real-hang/climb/fall/land.png`; `real-dragged/petted.png` cũng lên pose thật.
 - M5 Interaction: hitbox đầu/thân (38% cell trên = đầu, petted vs poke), multi-click ≥3 → chóng mặt,
   ném (throw) theo vận tốc con trỏ → fall/land, speech bubble queue (tối đa 3, fade, đuôi trỏ pet,
   word-wrap, tự đổi bên khi sát trần), idle chatter + lời chào theo giờ, hover debounce 80ms.
@@ -23,6 +24,10 @@ Tất cả thay đổi đáng chú ý của CodePet. Format theo [Keep a Changel
   fps/state/physics/cursor/hitbox).
 - Settings mới: `codePet.cursorHang.enabled`, `codePet.cursorHang.idleSeconds`,
   `codePet.reducedMotion` (accessibility — bỏ chạy/nhảy/đu), `codePet.debugOverlay`.
+- `tools/gen-art.mjs` — tạo art bằng `qwen-image-3.0-pro` gọi thẳng qwen-cloud
+  compatible-mode (format DashScope multimodal: `role:"user"` + content array; key đọc từ
+  `opencode.jsonc`, không hardcode). OpenCode `generate_image` không gọi được model này
+  vì nó chỉ đăng ký dạng chat model.
 - Protocol: event `user.activity`, `command.settings` mở rộng (`cursorHang`/`reducedMotion`/`debug`);
   docs DESIGN/ANIMATION/PROTOCOL + BACKLOG cập nhật tương ứng. Bump version 0.2.0.
 
