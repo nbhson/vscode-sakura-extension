@@ -253,7 +253,21 @@ describe("AiAgent — MCP wiring", () => {
     });
     agent.configure({ ...AI_CFG, mcpServers: [{ name: "bb", url: "https://x/mcp" }] });
     await new Promise((r) => setTimeout(r, 5));
-    agent.configure(undefined);
+    agent.configure(null);
     expect(disposed).toBe(true);
+  });
+
+  it("REGRESSION: payload bán phần (ai=undefined, vd bounds watcher) KHÔNG tắt agent", async () => {
+    const h = makeHarness();
+    h.agent.configure(AI_CFG);
+    h.agent.configure(undefined); // command.settings { vscodeBounds } không có field ai
+    h.agent.onEvent(saved());
+    await h.agent.digestNow();
+    expect(h.llmCalls.length).toBe(1); // agent vẫn sống
+    // còn null = tắt thật
+    h.agent.configure(null);
+    h.agent.onEvent(saved());
+    await h.agent.digestNow();
+    expect(h.llmCalls.length).toBe(1);
   });
 });

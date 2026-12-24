@@ -66,7 +66,13 @@ export class AiAgent {
 
   // ── cấu hình (từ command.settings.ai) ───────────────────────────────────
 
-  configure(ai: AiSettings | undefined | null): void {
+  /**
+   * `undefined` = payload bán phần KHÔNG chứa field ai (vd bounds watcher chỉ gửi
+   * vscodeBounds) → giữ nguyên cấu hình hiện tại. `null` / enabled=false / thiếu
+   * baseURL·model = tắt agent.
+   */
+  configure(ai: AiSettings | null | undefined): void {
+    if (ai === undefined) return;
     const next = ai && ai.enabled && ai.baseURL && ai.model ? ai : null;
     const prevKey = this.cfg ? JSON.stringify(this.cfg) : "";
     const nextKey = next ? JSON.stringify(next) : "";
