@@ -31,6 +31,7 @@ export function buildSystemPrompt({ name, toolNames, userHint }: PersonaOptions)
       toolNames.map((t) => `- ${t}`).join("\n"),
       "Khi trích thông tin từ tool, nêu ngắn gọn nguồn (vd 'PR #42 trên Bitbucket').",
       "Khi câu hỏi cần nhiều bước: gọi tool list/search TRƯỚC để lấy key/slug thật, đừng đoán tham số; gọi tuần tự vài lần cho tới đủ dữ liệu rồi mới trả lời.",
+      "Khi list nhiều phần tử: truyền limit vừa đủ (10–25) để khỏi kéo trang dài lê thê.",
     );
   }
   return lines.join("\n");

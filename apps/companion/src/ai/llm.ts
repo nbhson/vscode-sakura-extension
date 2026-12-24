@@ -119,16 +119,21 @@ export async function chatCompletion(
     const calls = m.tool_calls ?? [];
     if (calls.length > 0 && onTool && withTools) {
       history.push({ role: "assistant", content: m.content ?? "", tool_calls: calls });
-      for (const c of calls) {
-        let out: string;
-        try {
-          out = await onTool(c.function.name, c.function.arguments);
-        } catch (e) {
-          out = `ERROR: ${(e as Error).message}`;
-        }
+      // Song song trong một vòng: model hay gọi get_pull_requests cho ~20 repo
+      // một lúc — chạy tuần tự sẽ mất vài phút (probe thật: >140s chưa xong).
+      const outs = await Promise.all(
+        calls.map(async (c) => {
+          try {
+            return await onTool(c.function.name, c.function.arguments);
+          } catch (e) {
+            return `ERROR: ${(e as Error).message}`;
+          }
+        }),
+      );
+      outs.forEach((out, i) =>
         // Chặn result khổng lồ tràn context — 4k ký tự là đủ cho thoại ngắn.
-        history.push({ role: "tool", tool_call_id: c.id, content: out.slice(0, 4_000) });
-      }
+        history.push({ role: "tool", tool_call_id: calls[i]!.id, content: out.slice(0, 4_000) }),
+      );
       continue;
     }
 
@@ -136,15 +141,18 @@ export async function chatCompletion(
     // ép trả lời bằng chữ (POST không tools) — thay vì ném "empty content".
     if (calls.length > 0 && onTool && !withTools) {
       history.push({ role: "assistant", content: m.content ?? "", tool_calls: calls });
-      for (const c of calls) {
-        let out: string;
-        try {
-          out = await onTool(c.function.name, c.function.arguments);
-        } catch (e) {
-          out = `ERROR: ${(e as Error).message}`;
-        }
-        history.push({ role: "tool", tool_call_id: c.id, content: out.slice(0, 4_000) });
-      }
+      const outs = await Promise.all(
+        calls.map(async (c) => {
+          try {
+            return await onTool(c.function.name, c.function.arguments);
+          } catch (e) {
+            return `ERROR: ${(e as Error).message}`;
+          }
+        }),
+      );
+      outs.forEach((out, i) =>
+        history.push({ role: "tool", tool_call_id: calls[i]!.id, content: out.slice(0, 4_000) }),
+      );
       history.push({
         role: "user",
         content: "Dữ liệu đã đủ. Trả lời NGAY theo đúng quy tắc giọng điệu, không gọi tool nữa.",
