@@ -66,7 +66,7 @@ export interface AiSettings {
   digestSeconds: number;
   mcpServers: McpServerCfg[];
   /** Danh tính user cho đại từ "tôi/mình" trong câu hỏi (email/slug), vd
-   *  "son.nguyen@iconplc.com" — giúp LLM khớp author khi đếm PR/worklog. */
+   *  "ban@cong-ty.com" — giúp LLM khớp author khi đếm PR/worklog. */
   userHint?: string;
 }
 

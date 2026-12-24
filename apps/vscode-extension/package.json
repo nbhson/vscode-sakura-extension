@@ -136,7 +136,7 @@
         "codePet.ai.userHint": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Danh tính của bạn (email / username) để Sakura hiểu \"tôi/mình\" trong câu hỏi, vd `son.nguyen@iconplc.com` — giúp khớp author khi đếm PR, worklog."
+          "markdownDescription": "Danh tính của bạn (email / username) để Sakura hiểu \"tôi/mình\" trong câu hỏi, vd `ban@cong-ty.com` — giúp khớp author khi đếm PR, worklog."
         },
         "codePet.ai.mcpServers": {
           "type": "array",
