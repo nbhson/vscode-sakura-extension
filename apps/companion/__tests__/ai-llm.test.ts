@@ -112,7 +112,7 @@ describe("chatCompletion", () => {
     expect(msgs2.find((m) => m.role === "tool")?.content).toContain("ERROR: boom");
   });
 
-  it("model lặp tool_calls quá MAX_TOOL_ROUNDS → LlmError", async () => {
+  it("chạm trần tool rounds → thực thi nốt lô cuối + ép trả lời bằng chữ", async () => {
     const loopBody = {
       body: {
         choices: [
@@ -125,11 +125,43 @@ describe("chatCompletion", () => {
         ],
       },
     };
-    const { f, calls } = fakeFetch(Array(MAX_TOOL_ROUNDS + 2).fill(loopBody));
+    const final = { body: { choices: [{ message: { content: "đủ rồi nè" } }] } };
+    const { f, calls } = fakeFetch([...Array(MAX_TOOL_ROUNDS + 1).fill(loopBody), final]);
+    const onTool = vi.fn(async () => "ok");
+
+    const out = await chatCompletion(
+      { ...CFG, fetchImpl: f },
+      HI,
+      [{ type: "function", function: { name: "t" } }],
+      onTool,
+    );
+
+    expect(out).toBe("đủ rồi nè");
+    // vòng 0..MAX-1 có tools; vòng MAX (trần) và POST ép cuối KHÔNG gửi tools
+    expect(calls[MAX_TOOL_ROUNDS - 1]!.body["tools"]).toBeDefined();
+    expect(calls[MAX_TOOL_ROUNDS]!.body["tools"]).toBeUndefined();
+    expect(calls.at(-1)!.body["tools"]).toBeUndefined();
+    expect(onTool).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS + 1);
+  });
+
+  it("ép trả lời sau trần vẫn rỗng → LlmError", async () => {
+    const loopBody = {
+      body: {
+        choices: [
+          {
+            message: {
+              content: "",
+              tool_calls: [{ id: "c", type: "function", function: { name: "t", arguments: "{}" } }],
+            },
+          },
+        ],
+      },
+    };
+    const { f, calls } = fakeFetch(Array(MAX_TOOL_ROUNDS + 3).fill(loopBody));
     await expect(
       chatCompletion({ ...CFG, fetchImpl: f }, HI, [{ type: "function", function: { name: "t" } }], async () => "ok"),
-    ).rejects.toThrow(LlmError);
-    expect(calls.length).toBe(MAX_TOOL_ROUNDS + 1); // round 0..MAX, vòng cuối không gọi tool nữa
+    ).rejects.toThrow(/empty content after tool cap/);
+    expect(calls.length).toBe(MAX_TOOL_ROUNDS + 2);
   });
 
   it("HTTP lỗi → retry 1 lần rồi ném", async () => {

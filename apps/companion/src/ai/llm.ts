@@ -44,7 +44,7 @@ export interface LlmConfig {
 export class LlmError extends Error {}
 
 /** Tối đa số vòng tool-call — chống model lặp vô hạn đốt token. */
-export const MAX_TOOL_ROUNDS = 3;
+export const MAX_TOOL_ROUNDS = 5;
 
 interface Choice {
   message?: { content?: string | null; tool_calls?: ToolCall[] };
@@ -93,8 +93,9 @@ export async function chatCompletion(
   const history: ChatMessage[] = [...messages];
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+    const withTools = round < MAX_TOOL_ROUNDS;
     const body: Record<string, unknown> = { model: cfg.model, messages: history };
-    if (tools?.length && onTool) {
+    if (withTools && tools?.length && onTool) {
       body["tools"] = tools;
       body["tool_choice"] = "auto";
     }
@@ -116,7 +117,7 @@ export async function chatCompletion(
     if (!m) throw new LlmError(`empty response: ${JSON.stringify(resp).slice(0, 200)}`);
 
     const calls = m.tool_calls ?? [];
-    if (calls.length > 0 && onTool && round < MAX_TOOL_ROUNDS) {
+    if (calls.length > 0 && onTool && withTools) {
       history.push({ role: "assistant", content: m.content ?? "", tool_calls: calls });
       for (const c of calls) {
         let out: string;
@@ -129,6 +130,30 @@ export async function chatCompletion(
         history.push({ role: "tool", tool_call_id: c.id, content: out.slice(0, 4_000) });
       }
       continue;
+    }
+
+    // Chạm trần vòng tool mà model VẪN muốn gọi tiếp: thực thi nốt lô cuối rồi
+    // ép trả lời bằng chữ (POST không tools) — thay vì ném "empty content".
+    if (calls.length > 0 && onTool && !withTools) {
+      history.push({ role: "assistant", content: m.content ?? "", tool_calls: calls });
+      for (const c of calls) {
+        let out: string;
+        try {
+          out = await onTool(c.function.name, c.function.arguments);
+        } catch (e) {
+          out = `ERROR: ${(e as Error).message}`;
+        }
+        history.push({ role: "tool", tool_call_id: c.id, content: out.slice(0, 4_000) });
+      }
+      history.push({
+        role: "user",
+        content: "Dữ liệu đã đủ. Trả lời NGAY theo đúng quy tắc giọng điệu, không gọi tool nữa.",
+      });
+      const fin = await post(cfg, { model: cfg.model, messages: history }, f);
+      if (fin.error?.message) throw new LlmError(fin.error.message);
+      const t = (fin.choices?.[0]?.message?.content ?? "").trim();
+      if (!t) throw new LlmError("model returned empty content after tool cap");
+      return t;
     }
 
     const text = (m.content ?? "").trim();
