@@ -421,22 +421,31 @@ export class CharacterEngine {
     if (this.hangPhase === "chase") {
       const { side, dist } = chaseSide(b.x + cell / 2, c.x);
       b.side = side;
-      const st: CharacterStateId = dist > CHASE_RUN_DIST && !this.reducedMotion ? "run" : "walk";
+      const run = dist > CHASE_RUN_DIST && !this.reducedMotion;
+      const st: CharacterStateId = run ? "run" : "walk";
       if (b.state !== st) this.setState(st, false, 30);
-      if (chaseArrived(b.x + cell / 2, c.x)) {
-        const y = hangBodyY(this.groundY(), c.y, cell);
-        if (y === null) {
-          this.releaseHang("cursorMoved");
-          return false;
-        }
-        this.hangTargetY = y;
-        this.hangPhase = "climb";
-        b.vx = 0;
-        b.vy = 0;
-        b.ground = false;
-        this.setState("climb", true, 30);
-        if (Math.random() < 0.6) this.say(this.pick("climb"), 2500);
+      if (!chaseArrived(b.x + cell / 2, c.x)) {
+        // update() early-return khi đang hang-phase → physics toàn cục KHÔNG chạy,
+        // chase phải tự tích phân vị trí (bug "đi bộ tại chỗ" bản 0.2.0).
+        const speed =
+          (run ? SPEED_RUN : SPEED_WALK) * (this.speed === "calm" ? 0.6 : 1);
+        b.x = clampMbX(b.x + (side === "right" ? speed : -speed) * dt, this.viewW, cell);
+        b.y = 0;
+        b.ground = true;
+        return true;
       }
+      const y = hangBodyY(this.groundY(), c.y, cell);
+      if (y === null) {
+        this.releaseHang("cursorMoved");
+        return false;
+      }
+      this.hangTargetY = y;
+      this.hangPhase = "climb";
+      b.vx = 0;
+      b.vy = 0;
+      b.ground = false;
+      this.setState("climb", true, 30);
+      if (Math.random() < 0.6) this.say(this.pick("climb"), 2500);
       return true;
     }
 
