@@ -30,20 +30,20 @@
 
 - [x] `M2-01` overlay window config (transparent/frameless/aOT/band đáy workArea)
 - [x] `M2-02` click-through mặc định + `forward:true` + hover toggle plumbing (IPC `cp:interactive`)
-- [ ] `M2-03` debug sprite ô vuông 64px để test hit region (đã có hitAt + debug lines, chưa HUD)
-- [ ] `M2-04` setting `overlayBottomOffset` + apply hot-reload
+- [ ] `M2-03` debug sprite ô vuông 64px để test hit region (đã có hitAt + debug lines, chưa HUD) → HUD `?debug=1` vẽ hitbox, xem M3-04
+- [x] `M2-04` setting `overlayBottomOffset` + apply hot-reload
 - [ ] `M2-05` test ma trận: macOS 1x/2x, Windows 100–150% DPI
 - [ ] `M2-06` **Demo + AC checklist M2**
 
 ## M3 — Sprite Renderer
 
-- [ ] `M3-01` metadata.json loader + validation (zod) — loader đã có (`src/sprites.ts`), chưa zod
+- [x] `M3-01` metadata.json loader + validation (zod) — `SpriteMetaSchema` trong `src/sprites.ts`
 - [x] `M3-02` SpritePlayer (accumulator time, fps, loop, next) — bản gọn trong `frameAt()`
-- [ ] `M3-03` OffscreenCanvas pre-decode cache + nearest-neighbor draw (đã dùng `image-rendering: pixelated`)
-- [ ] `M3-04` rAF render loop + debug HUD (`?debug=1`)
+- [x] `M3-03` OffscreenCanvas pre-decode cache + nearest-neighbor draw (`buildFrameCache` + `imageSmoothingEnabled=false`)
+- [x] `M3-04` rAF render loop + debug HUD (`?debug=1` hoặc `codePet.debugOverlay`: fps/state/physics/cursor)
 - [x] `M3-05` placeholder sheets (programmer art) đủ 10 states → `tools/gen-placeholder.mjs`
 - [ ] `M3-06` `tools/sprite-export.mjs` + `sprite-preview.html`
-- [ ] `M3-07` **Demo + AC checklist M3** (≥55fps, CPU <8%)
+- [ ] `M3-07` **Demo + AC checklist M3** (≥55fps, CPU <8% — xem qua HUD)
 
 ## M4 — Movement & Behavior ✅ phần core
 
@@ -51,28 +51,29 @@
 - [x] `M4-02` jump physics + squash/land (gravity + vy; squash chờ art thật)
 - [x] `M4-03*` state machine đơn giản inline — priority table ANIMATION §2 chuẩn hoá ở M5
 - [x] `M4-04` autonomous scheduler (weighted random) — roamAI
-- [ ] `M4-05` unit tests deterministic dt + snapshot (mới có layout/frameAt tests)
+- [x] `M4-05` unit tests deterministic dt + snapshot — cursor-hang helpers (13 tests, `__tests__/cursor-hang.test.ts`); physics snapshot vẫn nợ
 - [x] `M4-06` wire `command.state` / `command.emote` (engine.onEvent)
 - [ ] `M4-07` **Demo + AC checklist M4**
 
-## M5 — Interaction & Bubble
+## M5 — Interaction & Bubble ✅ (2026-12-24, art thật chờ gen)
 
-- [ ] `M5-01` hitbox head/body + hover debounce 80ms
-- [ ] `M5-02` click → petted; drag → dragged; release physics
-- [ ] `M5-03` speech bubble renderer + queue/timing
-- [ ] `M5-04` emit interaction events → extension log
-- [ ] `M5-05` reduced-motion fallback
+- [x] `M5-01` hitbox head/body (38% cell trên = đầu) + hover debounce 80ms khi rời pet
+- [x] `M5-02` click → petted (đầu) / nhảy + poke (thân); multi-click ≥3 → chóng mặt; drag → dragged; release physics (NÉM theo vận tốc pointer → fall → land → đi tiếp)
+- [x] `M5-03` speech bubble renderer + queue/timing (queue 3, fade in/out, đuôi trỏ pet, word-wrap 3 dòng, tự đổi bên khi sát trần)
+- [x] `M5-04` emit interaction events → extension log (Output channel ghi clicked/dragged)
+- [x] `M5-05` reduced-motion fallback (`codePet.reducedMotion`: bỏ chạy/nhảy/bounce/đu, ease tức thì)
 - [ ] `M5-06` **Demo + AC checklist M5**
+- [x] `M5-07` ✨ **cursor-hang**: chuột idle ≥ `codePet.cursorHang.idleSeconds` (mặc định 30s) trong VS Code → Sakura chase→climb→hang vào con trỏ; chuột di chuyển/scroll/gõ (`user.activity`) → fall→land→đi tiếp. Main poll `screen.getCursorScreenPoint()` 2Hz/10Hz(hang-mode), pure logic `src/cursor-hang.ts` + tests. Art 4 state mới chờ `sprite-hang.png` (engine tự fallback pose cũ)
 
-## M6 — VS Code Integration
+## M6 — VS Code Integration ✅ (2026-12-24)
 
-- [ ] `M6-01` events: saved/active/closed + debounce + payload đúng protocol
-- [ ] `M6-02` build/task + diagnostics → build.result/problems.count
-- [ ] `M6-03` window focus + idle timer
-- [ ] `M6-04` git.committed (command wrap `git commit`)
-- [ ] `M6-05` status bar item + menu quick-pick
-- [ ] `M6-06` 7 commands + settings hot-apply
-- [ ] `M6-07` onboarding flow
+- [x] `M6-01` events: saved (+linesAdded thật theo contentChanges) / active / closed
+- [x] `M6-02` tasks start→`terminal.run`, end→`build.result`; diagnostics (debounce 1.5s, chỉ gửi khi đổi) →`problems.count`
+- [x] `M6-03` window focus + idle timer (30s tick, `idle.tick` khi ≥60s) + `user.activity` throttle 1/s
+- [x] `M6-04` git.committed — watch `.git/logs/HEAD` (không wrap command), parse hash + `git show --name-only` đếm files
+- [x] `M6-05` status bar item + menu quick-pick (icon theo state mới: 🪝🧗🍂💫)
+- [x] `M6-06` commands + settings hot-apply (thêm cursorHang/reducedMotion/debugOverlay vào pushSettings)
+- [x] `M6-07` onboarding flow (globalState, notification + 3 action lần đầu)
 - [ ] `M6-08` **Demo + AC checklist M6**
 
 ## M7 — Window Tracking (spike trước)
@@ -100,6 +101,7 @@
 - [x] `ART-03a` placeholder sheets đủ 10 states + metadata + preview (`tools/gen-placeholder.mjs`) [= M3-05]
 - [x] `ART-03b` sheet art thật: `sprite-idle-walk.png` + `sprite-actions.png` — cần stage slice→cell 64px để thay placeholder
 - [ ] `ART-04` sheets event states (work/confused/celebrate/sleep…) — chờ ART-03b staging
+- [ ] `ART-06` `sprite-hang.png` (6 pose 1 hàng: hang/climb/fall/land/dragged/petted) — pipeline `stage-sprites.mjs` §2b SẴN SÀNG; đang CHẶN: chưa có image model khả dụng (net-gate không có image API, opencode/* thiếu credential)
 - [ ] `ART-05` petal particles + bubble skin
 
 ## Icebox (v2+)

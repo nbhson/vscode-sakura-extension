@@ -46,6 +46,10 @@ State machine chi tiết + frames: [`ANIMATION.md`](ANIMATION.md).
 | `celebrate` | Nhảy + tung cánh hoa | `git.committed`, build pass |
 | `dragged` | Treo lơ lửng, chân khuỳnh, mặt bất lực | user click-drag |
 | `petted` | Má hồng, nhích người | user click vào đầu |
+| `hang` | Đu vào con trỏ chuột, 2 tay bám, lắc lư nhẹ | con trỏ đứng yên ≥ `cursorHang.idleSeconds` |
+| `climb` | Leo lên phía con trỏ (bám "không khí" kiểu anime) | trên đường tới `hang` |
+| `fall` | Rơi tự do, tay chân quơ, tóc bay | chuột di chuyển/scroll/gõ khi đang đu; bị ném |
+| `land` | Tiếp đất khuỵu gối, chóng mặt (squash) | chạm sàn sau `fall` → tự đi tiếp |
 
 **Mood overlay** (không phải state, là bộ lọc biểu cảm): `happy | neutral | sad | focus` — đổi face layer trên cùng sprite.
 
@@ -62,6 +66,10 @@ tick mỗi frame:
 - **Không cản trởcoding:** mọi animation không steal focus; overlay click-through ngoài vùng nhân vật; không âm thanh mặc định.
 - **Biên di chuyển:** chạy trong workArea, mép trái/phải → đổi hướng (không nhảy ra ngoài màn hình).
 - **Tốc độ:** calm 24px/s · normal 48px/s · hyper 96px/s (setting `codePet.speed`).
+- **Cursor-hang (đu con trỏ):** chuột đứng yên ≥ N giây trong VS Code → Sakura chạy tới (`chase`),
+  leo lên (`climb`) rồi đu vào con trỏ (`hang`). Chuột di chuyển >4px, scroll, click, gõ phím
+  (`user.activity`) → buông, `fall` → `land` → đi tiếp. Tắt bằng `codePet.cursorHang.enabled`;
+  tự vô hiệu khi `codePet.reducedMotion` bật. Companion poll con trỏ 2Hz (10Hz khi đang đu).
 
 ## 4. UX trong VS Code
 

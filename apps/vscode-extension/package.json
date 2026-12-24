@@ -2,7 +2,7 @@
   "name": "codepet-vscode-extension",
   "displayName": "CodePet — Sakura Companion",
   "description": "An anime chibi desktop pet that lives on your status bar and reacts to your coding.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "sonnguyen",
   "private": true,
   "license": "MIT",
@@ -80,6 +80,28 @@
           "type": "number",
           "default": 40,
           "markdownDescription": "Độ cao mặt sàn nhân vật đứng, tính từ **mép trên status bar** VS Code (px). Mặc định 40. Tăng/giảm tuỳ thẩm mỹ."
+        },
+        "codePet.cursorHang.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Con trỏ chuột đứng yên quá lâu → Sakura chạy tới, leo lên **đu vào con trỏ**. Di chuột/scroll/gõ phím → Sakura rơi xuống và đi tiếp."
+        },
+        "codePet.cursorHang.idleSeconds": {
+          "type": "number",
+          "default": 30,
+          "minimum": 5,
+          "maximum": 600,
+          "markdownDescription": "Số giây chuột bất động trước khi Sakura đu lên con trỏ (mặc định 30)."
+        },
+        "codePet.reducedMotion": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Giảm chuyển động (accessibility): bỏ chạy/nhảy/đu đưa, di chuyển chậm và êm hơn."
+        },
+        "codePet.debugOverlay": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Hiện HUD debug trên overlay (fps, state, toạ độ, con trỏ). Tương đương `?debug=1` khi dev."
         }
       }
     }

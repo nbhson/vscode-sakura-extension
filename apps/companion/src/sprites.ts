@@ -1,23 +1,32 @@
 /**
  * Sprite pipeline (docs/ANIMATION.md): loads assets/characters/sakura/metadata.json
- * + PNG sheets. Returns null until art loads → engine draws placeholders.
+ * + PNG sheets, validates bằng zod (M3-01), pre-decode từng frame ra OffscreenCanvas
+ * cache (M3-03) để render loop chỉ blit 1 phát, không crop lại mỗi frame.
+ * Returns null until art loads → engine draws placeholders.
  */
-export interface StateMeta {
-  sheet: string;
-  fps: number;
-  loop?: boolean;
-  frames: number;
-  /** frames authored facing right; value = source frame index when facing left. */
-  mirrorFrameMap?: number[];
-}
+import { z } from "zod";
 
-export interface SpriteMeta {
-  name: string;
-  cell: { w: number; h: number };
-  anchor?: { x: number; y: number };
-  flipX?: boolean;
-  states: Record<string, StateMeta>;
-}
+export const StateMetaSchema = z.object({
+  sheet: z.string().min(1),
+  fps: z.number().positive().max(60),
+  loop: z.boolean().optional(),
+  frames: z.number().int().positive().max(256),
+  mirrorFrameMap: z.array(z.number().int().nonnegative()).optional(),
+});
+
+export const SpriteMetaSchema = z.object({
+  name: z.string().min(1),
+  cell: z.object({ w: z.number().int().positive(), h: z.number().int().positive() }),
+  anchor: z.object({ x: z.number(), y: z.number() }).optional(),
+  flipX: z.boolean().optional(),
+  note: z.string().optional(),
+  states: z.record(z.string(), StateMetaSchema).refine((s) => Object.keys(s).length > 0),
+});
+
+export type StateMeta = z.infer<typeof StateMetaSchema>;
+export type SpriteMeta = z.infer<typeof SpriteMetaSchema>;
+
+export type FrameCanvas = OffscreenCanvas | HTMLCanvasElement;
 
 export interface LoadedSheet {
   img: HTMLImageElement;
@@ -28,6 +37,8 @@ export interface LoadedSheet {
   frames: number;
   fps: number;
   mirrorFrameMap?: number[];
+  /** Pre-decoded frame cells (index = source frame index). */
+  cache: FrameCanvas[];
 }
 
 let meta: SpriteMeta | null = null;
@@ -50,25 +61,31 @@ export async function loadSprites(baseUrl: string): Promise<boolean> {
   try {
     const text = await getText(`${baseUrl}/metadata.json`);
     if (!text) return false;
-    const j = JSON.parse(text) as SpriteMeta;
-    if (!j?.states || !j?.cell?.w) return false;
-    meta = j;
+    const parsed = SpriteMetaSchema.safeParse(JSON.parse(text));
+    if (!parsed.success) {
+      console.warn("[companion] metadata.json invalid:", parsed.error.issues.slice(0, 3));
+      return false;
+    }
+    meta = parsed.data;
 
     await Promise.all(
-      Object.entries(j.states).map(
+      Object.entries(meta.states).map(
         ([state, s]) =>
           new Promise<void>((resolve) => {
             const img = new Image();
             img.onload = () => {
+              const cols = Math.max(1, Math.round(img.naturalWidth / meta!.cell.w));
+              const rows = Math.max(1, Math.round(img.naturalHeight / meta!.cell.h));
               loaded.set(state, {
                 img,
-                cols: Math.max(1, Math.round(img.naturalWidth / j.cell.w)),
-                rows: Math.max(1, Math.round(img.naturalHeight / j.cell.h)),
-                cellW: j.cell.w,
-                cellH: j.cell.h,
+                cols,
+                rows,
+                cellW: meta!.cell.w,
+                cellH: meta!.cell.h,
                 frames: s.frames,
                 fps: s.fps || 6,
                 mirrorFrameMap: s.mirrorFrameMap,
+                cache: buildFrameCache(img, cols, meta!.cell.w, meta!.cell.h, s.frames),
               });
               resolve();
             };
@@ -82,6 +99,38 @@ export async function loadSprites(baseUrl: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Decode sẵn từng cell ra canvas riêng — nearest-neighbor, render loop chỉ drawImage. */
+function buildFrameCache(
+  img: HTMLImageElement,
+  cols: number,
+  cellW: number,
+  cellH: number,
+  frames: number,
+): FrameCanvas[] {
+  const out: FrameCanvas[] = [];
+  for (let f = 0; f < frames; f++) {
+    const col = f % cols;
+    const row = Math.floor(f / cols);
+    const c: FrameCanvas =
+      typeof OffscreenCanvas !== "undefined"
+        ? new OffscreenCanvas(cellW, cellH)
+        : document.createElement("canvas");
+    if (!(c instanceof OffscreenCanvas)) {
+      c.width = cellW;
+      c.height = cellH;
+    }
+    const ctx = c.getContext("2d") as
+      | CanvasRenderingContext2D
+      | OffscreenCanvasRenderingContext2D
+      | null;
+    if (!ctx) continue;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, col * cellW, row * cellH, cellW, cellH, 0, 0, cellW, cellH);
+    out.push(c);
+  }
+  return out;
 }
 
 export function getSheet(state: string): LoadedSheet | null {

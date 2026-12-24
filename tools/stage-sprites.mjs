@@ -402,21 +402,22 @@ function stageAction(img) {
 const iw = decodePNG(join(DIR, "sprite-idle-walk.png"));
 const rowH = Math.floor(iw.h / 2);
 
-function splitRow(y0, y1, expected) {
+/** Tách 1 dải ngang thành các segment nhân vật theo cột "trống" (trắng/separator). */
+function splitRowIn(img, y0, y1, expected, label = "") {
   // cột "trống" = ≥94% pixel gần-trắng HOẶC xanh-separator
   const emptyCols = [];
-  for (let x = 0; x < iw.w; x++) {
+  for (let x = 0; x < img.w; x++) {
     let light = 0, total = 0;
     for (let y = y0; y < y1; y += 4) {
       total++;
-      if (nearWhite(iw, x, y, 240) || isGreenish(iw, x, y)) light++;
+      if (nearWhite(img, x, y, 240) || isGreenish(img, x, y)) light++;
     }
     emptyCols.push(light / total > 0.94);
   }
   const segs = [];
   let s = -1;
-  for (let x = 0; x <= iw.w; x++) {
-    const empty = x === iw.w || emptyCols[x];
+  for (let x = 0; x <= img.w; x++) {
+    const empty = x === img.w || emptyCols[x];
     if (!empty && s < 0) s = x;
     if (empty && s >= 0) {
       if (x - s > 40) segs.push([s, x]);
@@ -431,8 +432,12 @@ function splitRow(y0, y1, expected) {
     else merged.push([...s]);
   }
   if (merged.length !== expected)
-    console.warn(`  ℹ row ${y0}: ${merged.length} segment (prompt yêu cầu ${expected}) — dùng hết`);
+    console.warn(`  ℹ ${label || "row"}: ${merged.length} segment (prompt yêu cầu ${expected}) — dùng hết`);
   return merged;
+}
+
+function splitRow(y0, y1, expected) {
+  return splitRowIn(iw, y0, y1, expected, `row ${y0}`);
 }
 
 // crop 13% đầu row (số frame nhỏ màu đỏ) + 8% cuối (label "idle"/"walk")
@@ -463,10 +468,36 @@ const map = {
   confused: 5,
   sleep: 7,
   work: 8,
-  dragged: 4, // tạm: pose co chân trông như đang bị nhấc
-  petted: 3, // tạm: vẫy tay happy
+  dragged: 4, // tạm: pose co chân trông như đang bị nhấc (real-dragged từ sprite-hang nếu có)
+  petted: 3, // tạm: vẫy tay happy (real-petted từ sprite-hang nếu có)
 };
 for (const [state, tile] of Object.entries(map)) writeStrip(join(DIR, `real-${state}.png`), [tiles[tile]]);
+
+// ================= 2b) hang strip — cursor-hang + pose tương tác thật =================
+// sprite-hang.png: 1 hàng ngang 6 pose trên nền trắng (AI gen, không label/grid):
+// thứ tự: hang, climb, fall, land, dragged, petted. Không có file → engine tự fallback sheet.
+const HANG_FILE = join(DIR, "sprite-hang.png");
+const extraStates = {};
+if (existsSync(HANG_FILE)) {
+  const hg = decodePNG(HANG_FILE);
+  const y0 = Math.round(hg.h * 0.02), y1 = Math.round(hg.h * 0.98);
+  const segs = splitRowIn(hg, y0, y1, 6, "sprite-hang");
+  const order = ["hang", "climb", "fall", "land", "dragged", "petted"];
+  segs.forEach(([x0, x1], i) => {
+    const state = order[i];
+    if (!state) return;
+    const cell = toCell(stageAction(crop(hg, x0, y0, x1, y1)));
+    writeStrip(join(DIR, `real-${state}.png`), [cell]);
+    extraStates[state] = {
+      sheet: `real-${state}.png`,
+      fps: 1,
+      loop: state !== "fall" && state !== "petted",
+      frames: 1,
+    };
+  });
+} else {
+  console.log("  ℹ chưa có sprite-hang.png — giữ pose tạm cho hang/climb/fall/land (engine fallback)");
+}
 
 // ================= 3) metadata =================
 if (existsSync(join(DIR, "metadata.json"))) {
@@ -492,6 +523,9 @@ const meta = {
     celebrate: { sheet: "real-celebrate.png", fps: 1, loop: false, frames: 1 },
     dragged: { sheet: "real-dragged.png", fps: 1, loop: true, frames: 1 },
     petted: { sheet: "real-petted.png", fps: 1, loop: false, frames: 1 },
+    // cursor-hang states (sheet thật từ sprite-hang.png nếu đã stage — extraStates
+    // ghi đè dragged/petted tạm ở trên; thiếu thì engine fallback SHEET_FALLBACK)
+    ...extraStates,
   },
 };
 writeFileSync(join(DIR, "metadata.json"), JSON.stringify(meta, null, 2));

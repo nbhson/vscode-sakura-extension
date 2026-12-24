@@ -101,6 +101,8 @@ Bảng priority event (cao thắng thấp, có `interruptsCurrent`):
 | `BUILD_OK` / `COMMIT` | celebrate | 70 | idle/walk |
 | `SAVED` / `TYPING` | work | 50 | idle |
 | `TERMINAL_RUN` | run | 50 | idle/walk |
+| `CURSOR_IDLE` | chase→climb→hang | 40 | idle/walk/sleep |
+| `USER_ACTIVITY` (khi đang đu) | fall→land | 80 | hang/climb/chase |
 | `SLEEP_TIMER` | sleep | 10 | idle |
 | (autonomous) | walk/idle | 1 | — |
 

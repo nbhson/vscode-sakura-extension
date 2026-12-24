@@ -5,6 +5,27 @@ Tất cả thay đổi đáng chú ý của CodePet. Format theo [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- ✨ **Cursor-hang (đu con trỏ chuột)**: chuột đứng yên ≥ `codePet.cursorHang.idleSeconds` (mặc định 30s)
+  trong VS Code → Sakura chạy tới (`chase`), leo lên (`climb`) và đu vào con trỏ (`hang`);
+  di chuột/scroll/click/gõ phím (`user.activity`) → buông, rơi (`fall`), tiếp đất (`land`) rồi đi tiếp.
+  Main process poll `screen.getCursorScreenPoint()` 2Hz (10Hz khi đang đu), pure logic
+  `apps/companion/src/cursor-hang.ts` + 13 unit tests. 4 state mới `hang|climb|fall|land`
+  (art chờ `sprite-hang.png` — engine tự fallback pose cũ, `tools/stage-sprites.mjs` §2b sẵn sàng stage).
+- M5 Interaction: hitbox đầu/thân (38% cell trên = đầu, petted vs poke), multi-click ≥3 → chóng mặt,
+  ném (throw) theo vận tốc con trỏ → fall/land, speech bubble queue (tối đa 3, fade, đuôi trỏ pet,
+  word-wrap, tự đổi bên khi sát trần), idle chatter + lời chào theo giờ, hover debounce 80ms.
+- M6 VS Code integration: diagnostics → `problems.count` (debounce 1.5s, chỉ gửi khi đổi),
+  tasks → `terminal.run`/`build.result`, git commit thật (watch `.git/logs/HEAD`, hash + số files),
+  `editor.closed`, `linesAdded` thật theo contentChanges, `idle.tick`, `user.activity` (throttle 1/s),
+  onboarding lần đầu (globalState + notification actions), status-bar icons mới 🪝🧗🍂💫.
+- M3 Renderer: zod validate `metadata.json`, pre-decode frame cache (OffscreenCanvas/canvas per frame),
+  `imageSmoothingEnabled=false` (giữ nét pixel), debug HUD (`?debug=1` hoặc `codePet.debugOverlay`:
+  fps/state/physics/cursor/hitbox).
+- Settings mới: `codePet.cursorHang.enabled`, `codePet.cursorHang.idleSeconds`,
+  `codePet.reducedMotion` (accessibility — bỏ chạy/nhảy/đu), `codePet.debugOverlay`.
+- Protocol: event `user.activity`, `command.settings` mở rộng (`cursorHang`/`reducedMotion`/`debug`);
+  docs DESIGN/ANIMATION/PROTOCOL + BACKLOG cập nhật tương ứng. Bump version 0.2.0.
+
 - M1 scaffold: pnpm monorepo (`apps/companion` Electron Forge+Vite, `apps/vscode-extension` esbuild,
   `packages/shared` protocol/types/config), WS server 127.0.0.1:49310 + token/port.json handshake,
   companion-manager (spawn/reconnect), status bar item + commands, 21 unit tests pass.

@@ -34,6 +34,28 @@ export function activate(context: vscode.ExtensionContext) {
   );
   manager.onStatus(() => statusBar.refresh());
   statusBar.refresh();
+  onboarding(context);
+}
+
+/** M6-07: lời chào + gợi ý nhanh lần đầu cài (globalState, chỉ hiện 1 lần). */
+function onboarding(context: vscode.ExtensionContext) {
+  const KEY = "codePet.onboarded";
+  if (context.globalState.get<boolean>(KEY)) return;
+  void context.globalState.update(KEY, true);
+  setTimeout(() => {
+    void vscode.window
+      .showInformationMessage(
+        "🌸 Sakura đã chuyển vào VS Code của bạn! Nhìn xuống góc màn hình nhé — để chuột yên 30s là cổ đu lên con trỏ luôn.",
+        "Đổi tên…",
+        "Gửi cảm xúc…",
+        "Cho ngủ đông",
+      )
+      .then((choice) => {
+        if (choice === "Đổi tên…") void vscode.commands.executeCommand("codePet.rename");
+        else if (choice === "Gửi cảm xúc…") void vscode.commands.executeCommand("codePet.emote");
+        else if (choice === "Cho ngủ đông") void vscode.commands.executeCommand("codePet.sleep");
+      });
+  }, 4_000);
 }
 
 export function deactivate() {

@@ -49,6 +49,7 @@ Companion trả `hello.ack` hoặc đóng kết nối nếu token sai.
 | `debug.paused` | `{ reason }` | onDidStopDebugging | `sleep` rụt rè |
 | `focus.changed` | `{ focused: bool }` | onDidChangeWindowState | mất focus lâu → `sleep`; về → `wake` |
 | `idle.tick` | `{ seconds }` | extension-side timer >5p | `sleep` |
+| `user.activity` | `{ kind: "scroll"\|"click"\|"typing"\|"focus" }` | scroll/click/gõ/focus (throttle 1/s) | đang đu con trỏ → buông `fall` → `land` → đi tiếp |
 
 ## 4. Control messages (ext → cmp)
 
@@ -57,7 +58,7 @@ Companion trả `hello.ack` hoặc đóng kết nối nếu token sai.
 | `command.state` | `{ state: CharacterStateId, force?: true }` |
 | `command.emote` | `{ emote: "wave"\|"shrug"\|"heart"\|"zzz" }` |
 | `command.speech` | `{ text, ms? }` |
-| `command.settings` | `{ speed?, size?, sound?, language?, name?, bottomOffset?, followFocus?, statusBarTopY?, vscodeBounds? }` → hot-apply, companion persist lại. `vscodeBounds` = rect DIP cửa sổ VS Code (`{x,y,width,height}`) — companion dời overlay sang display chứa rect đó (multi-monitor) |
+| `command.settings` | `{ speed?, size?, sound?, language?, name?, bottomOffset?, followFocus?, statusBarTopY?, vscodeBounds?, cursorHang?, reducedMotion?, debug? }` → hot-apply, companion persist lại. `vscodeBounds` = rect DIP cửa sổ VS Code (`{x,y,width,height}`) — companion dời overlay sang display chứa rect đó (multi-monitor). `cursorHang = {enabled, idleSeconds}` điều khiển tính năng đu con trỏ; `reducedMotion` tắt chạy/nhảy/đu; `debug` bật HUD overlay |
 | `command.visibility` | `{ visible: bool }` |
 | `command.mood` | `{ mood: "happy"\|"neutral"\|"sad"\|"focus" }` |
 
@@ -90,7 +91,7 @@ export type EventType =
   | "command.settings" | "command.visibility" | "command.mood"
   | "editor.saved" | "editor.active" | "editor.closed" | "terminal.run"
   | "build.result" | "problems.count" | "git.committed" | "debug.paused"
-  | "focus.changed" | "idle.tick"
+  | "focus.changed" | "idle.tick" | "user.activity"
   | "interaction.clicked" | "interaction.dragged" | "interaction.stateChanged"
   | "companion.log";
 

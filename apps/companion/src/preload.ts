@@ -11,6 +11,13 @@ contextBridge.exposeInMainWorld("codepet", {
   onPoke(cb: () => void) {
     ipcRenderer.on("cp:poke", () => cb());
   },
+  onCursor(cb: (c: { x: number; y: number; inside: boolean; idleMs: number }) => void) {
+    ipcRenderer.on("cp:cursor", (_e, c) => cb(c));
+  },
+  /** true → main poll con trỏ 10Hz (đang đu, cần phát hiện release nhanh). */
+  setHangMode(on: boolean) {
+    ipcRenderer.send("cp:hang-mode", on);
+  },
   /** true → window accepts clicks (over pet); false → click-through again. */
   setInteractive(interactive: boolean) {
     ipcRenderer.send("cp:interactive", interactive);

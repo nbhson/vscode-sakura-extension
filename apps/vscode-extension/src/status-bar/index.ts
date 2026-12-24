@@ -9,6 +9,10 @@ const STATE_ICON: Record<string, string> = {
   run: "🏃",
   dragged: "🫠",
   petted: "💗",
+  hang: "🪝",
+  climb: "🧗",
+  fall: "🍂",
+  land: "💫",
 };
 
 export function registerStatusBar(context: vscode.ExtensionContext, manager: CompanionManager) {

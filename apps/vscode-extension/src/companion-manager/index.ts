@@ -323,6 +323,12 @@ export class CompanionManager {
       size: cfg.get<"sm" | "md" | "lg">("size", "md"),
       language: cfg.get<"auto" | "vi" | "en">("language", "auto"),
       name: cfg.get<string>("character.name", "Sakura"),
+      cursorHang: {
+        enabled: cfg.get<boolean>("cursorHang.enabled", true),
+        idleSeconds: Math.max(5, cfg.get<number>("cursorHang.idleSeconds", 30)),
+      },
+      reducedMotion: cfg.get<boolean>("reducedMotion", false),
+      debug: cfg.get<boolean>("debugOverlay", false),
     });
   }
 
@@ -367,6 +373,14 @@ export class CompanionManager {
         break;
       case "interaction.stateChanged":
         this.lastState = m.payload.to;
+        break;
+      case "interaction.clicked":
+        this.log(`pet ${m.payload.where} clicked at (${m.payload.pos.x}, ${m.payload.pos.y})`);
+        break;
+      case "interaction.dragged":
+        this.log(
+          `pet dragged (${m.payload.from.x}, ${m.payload.from.y}) → (${m.payload.to.x}, ${m.payload.to.y})`,
+        );
         break;
       case "companion.log":
         this.log(`companion [${m.payload.level}] ${m.payload.msg}`);

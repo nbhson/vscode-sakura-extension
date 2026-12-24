@@ -40,6 +40,7 @@ const fakeSheet = (over: Partial<LoadedSheet>): LoadedSheet => ({
   cellH: 64,
   frames: 8,
   fps: 10,
+  cache: [],
   ...over,
 });
 

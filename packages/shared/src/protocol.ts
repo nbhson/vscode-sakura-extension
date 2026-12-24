@@ -16,7 +16,11 @@ export type CharacterStateId =
   | "confused"
   | "celebrate"
   | "dragged"
-  | "petted";
+  | "petted"
+  | "hang"
+  | "climb"
+  | "fall"
+  | "land";
 
 export type Mood = "happy" | "neutral" | "sad" | "focus";
 export type Emote = "wave" | "shrug" | "heart" | "zzz";
@@ -48,6 +52,7 @@ export type EventType =
   | "debug.paused"
   | "focus.changed"
   | "idle.tick"
+  | "user.activity"
   // interaction (companion -> extension)
   | "interaction.clicked"
   | "interaction.dragged"
@@ -89,6 +94,12 @@ export interface PayloadMap {
     vscodeBounds?: { x: number; y: number; width: number; height: number };
     /** Hide the pet when VS Code loses focus (default true). */
     followFocus?: boolean;
+    /** đu con trỏ chuột: bật/tắt + số giây chuột bất động trước khi Sakura leo lên. */
+    cursorHang?: { enabled: boolean; idleSeconds: number };
+    /** Giảm chuyển động (accessibility): không nhảy/chạy/bounce. */
+    reducedMotion?: boolean;
+    /** Bật debug HUD trong overlay (fps, state, physics). */
+    debug?: boolean;
   };
   "command.visibility": { visible: boolean };
   "command.mood": { mood: Mood };
@@ -103,6 +114,8 @@ export interface PayloadMap {
   "debug.paused": { reason: string };
   "focus.changed": { focused: boolean };
   "idle.tick": { seconds: number };
+  /** Người dùng vừa hoạt động trong VS Code (scroll/click/gõ) — companion thả hang. */
+  "user.activity": { kind: "scroll" | "click" | "typing" | "focus" };
 
   "interaction.clicked": { where: "head" | "body"; pos: { x: number; y: number } };
   "interaction.dragged": { from: { x: number; y: number }; to: { x: number; y: number } };
@@ -156,6 +169,7 @@ const EVENT_TYPES = new Set<string>([
   "debug.paused",
   "focus.changed",
   "idle.tick",
+  "user.activity",
   "interaction.clicked",
   "interaction.dragged",
   "interaction.stateChanged",
@@ -210,6 +224,7 @@ const EXTENSION_TO_COMPANION = new Set<string>([
   "debug.paused",
   "focus.changed",
   "idle.tick",
+  "user.activity",
   "companion.quit",
 ]);
 const COMPANION_TO_EXTENSION = new Set<string>([

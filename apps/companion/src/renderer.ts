@@ -27,6 +27,7 @@ window.codepet?.onGeometry(({ width, height, bottomOffset }) =>
   engine.setViewport(width, height, bottomOffset),
 );
 window.codepet?.onPoke(() => engine.onPoke());
+window.codepet?.onCursor((c) => engine.onCursor(c));
 
 let last = performance.now();
 function loop(now: number): void {
@@ -44,6 +45,8 @@ declare global {
       onMessage(cb: (m: unknown) => void): void;
       onGeometry(cb: (g: { width: number; height: number; bottomOffset: number }) => void): void;
       onPoke(cb: () => void): void;
+      onCursor(cb: (c: { x: number; y: number; inside: boolean; idleMs: number }) => void): void;
+      setHangMode(on: boolean): void;
       setInteractive(interactive: boolean): void;
       pokeVSCode(): void;
       sendInteraction(type: string, payload: unknown): void;

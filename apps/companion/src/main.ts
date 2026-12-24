@@ -52,6 +52,45 @@ function syncOverlayToVscodeDisplay(): void {
   notifyGeometry();
 }
 
+/**
+ * Cursor tracking cho tính năng "đu con trỏ chuột":
+ * poll vị trí con trỏ toàn cục (screen.getCursorScreenPoint — DIP), quy về toạ độ
+ * canvas overlay, đánh dấu `inside` nếu nằm trong rect VS Code, tính idleMs.
+ * Nhịp gửi: 500ms bình thường, 100ms khi renderer báo đang đu (hang-mode) để
+ * phát hiện chuột di chuyển → thả rơi gần như tức thì.
+ */
+function startCursorTracking(getWin: () => BrowserWindow | null) {
+  let hangMode = false;
+  let lastPt = screen.getCursorScreenPoint();
+  let lastMoveTs = Date.now();
+  let tick = 0;
+  ipcMain.on("cp:hang-mode", (_e, on: boolean) => {
+    hangMode = !!on;
+  });
+  setInterval(() => {
+    const win = getWin();
+    if (!win || win.isDestroyed() || !win.isVisible()) return;
+    const p = screen.getCursorScreenPoint();
+    if (Math.abs(p.x - lastPt.x) > 2 || Math.abs(p.y - lastPt.y) > 2) {
+      lastPt = p;
+      lastMoveTs = Date.now();
+    }
+    tick++;
+    if (!hangMode && tick % 5 !== 0) return; // slow: 500ms
+    const wb = win.getBounds();
+    const vb = lastVscodeBounds;
+    const inside = vb
+      ? p.x >= vb.x && p.x <= vb.x + vb.width && p.y >= vb.y && p.y <= vb.y + vb.height
+      : true; // chưa biết bounds (mới boot) → cứ cho là trong
+    win.webContents.send("cp:cursor", {
+      x: p.x - wb.x,
+      y: p.y - wb.y,
+      inside,
+      idleMs: Date.now() - lastMoveTs,
+    });
+  }, 100);
+}
+
 function loadRenderer(window: BrowserWindow) {
   if (typeof MAIN_WINDOW_VITE_DEV_SERVER_URL === "string" && MAIN_WINDOW_VITE_DEV_SERVER_URL) {
     void window.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
@@ -115,6 +154,7 @@ if (!gotTheLock) {
     loadRenderer(win);
     win.on("resized", notifyGeometry);
     win.once("show", notifyGeometry);
+    startCursorTracking(() => win);
 
     server = await startCompanionServer({
       homeDir: app.getPath("home"),

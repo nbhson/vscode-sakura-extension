@@ -45,6 +45,9 @@ describe("direction table", () => {
   it("editor events allowed at companion", () => {
     expect(isAllowedDirection(asMsg("editor.saved", "extension"), "companion")).toBe(true);
   });
+  it("user.activity allowed at companion", () => {
+    expect(isAllowedDirection(asMsg("user.activity", "extension"), "companion")).toBe(true);
+  });
   it("editor events rejected at extension side", () => {
     expect(isAllowedDirection(asMsg("editor.saved", "extension"), "extension")).toBe(false);
   });
