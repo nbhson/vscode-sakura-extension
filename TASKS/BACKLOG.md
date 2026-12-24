@@ -100,8 +100,8 @@
 - [x] `M9-02` **Agent + digest** (`ai/agent.ts`, `ai/persona.ts`): buffer event (saved/commit/build/problems/terminal/debug.paused) → digest mỗi `digestSeconds` (≥60) + milestone tức thì (commit, build fail) với cooldown 45s; persona system prompt tiếng Việt (≤2 câu, không bịa số liệu). 13 tests.
 - [x] `M9-03` **MCP client read-only** (`ai/mcp-client.ts`): JSON-RPC stdio (spawn, newline-delimited) + streamable-http (SSE/JSON, session id); chỉ expose tool `annotations.readOnlyHint===true`, namespace `mcp__server__tool`, auto-restart ≤2 lần, server chết không chặn server khác. Config `codePet.ai.mcpServers`. 9 tests.
 - [x] `M9-04` **Extension UI**: `ai.status` → status bar 🧠/🤕 + tooltip note; commands `codePet.ai.toggle`, `codePet.ai.ask` (input box → `ai.ask` → bubble); menu item; protocol `ai.ask`/`ai.status` + direction tests.
-- [ ] `M9-05` **writeMode=propose** (M9 phase 2): LLM muốn ghi (transition Jira, comment Bitbucket, Tempo worklog) → `ai.proposal` → VS Code notification duyệt trước khi chạy; whitelist + rate-limit 1 write/5 phút
-- [ ] `M9-06` **Demo + AC checklist M9** (cấu hình qwen-cloud + mcp-atlassian thật, verify thoại động + đọc ticket)
+- [x] `M9-05` ~~writeMode=propose~~ — **user chốt 2026-12-24: KHÔNG cấp quyền ghi, read-only vĩnh viễn.** Hai lớp bảo vệ: (1) `WORKLOG_WRITE_ENABLED=false` trong env server, (2) hub chỉ expose tool `annotations.readOnlyHint===true`. Phần code M9-03 (hub filter) giữ nguyên làm chốt chặn.
+- [ ] `M9-06` **Demo + AC checklist M9** (cấu hình qwen-cloud + tempo/bitbucket MCP thật, verify thoại động + đọc ticket/PR)
 
 ## Art track (song song)
 

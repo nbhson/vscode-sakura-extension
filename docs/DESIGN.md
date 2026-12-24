@@ -143,7 +143,7 @@ lúc chờ LLM/MCP pet không im lặng, và khi AI lỗi thì pet vẫn "sống
   liệu; không có gì đáng nói → trả `SKIP` và im lặng.
 - **MCP read-only**: tool expose cho LLM phải có `annotations.readOnlyHint === true` (chuẩn
   MCP); mặc định không rõ = chặn. Tên namespace `mcp__server__tool` để pet nêu được nguồn
-  ("PR #42 trên Bitbucket"). Ghi (transition/comment/worklog) chỉ mở ở phase 2 với
+  ("PR #42 trên Bitbucket"). **Read-only vĩnh viễn** (quyết định user 2026-12-24): không có write mode
   `writeMode=propose` — luôn hỏi user qua notification trước khi chạy.
 - **Trạng thái**: `ai.status` (thinking/idle/error) → status bar 🧠/🤕; user hỏi thẳng qua
   command `codePet.ai.ask`.
