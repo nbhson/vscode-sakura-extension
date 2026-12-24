@@ -58,7 +58,7 @@ Companion trả `hello.ack` hoặc đóng kết nối nếu token sai.
 | `command.state` | `{ state: CharacterStateId, force?: true }` |
 | `command.emote` | `{ emote: "wave"\|"shrug"\|"heart"\|"zzz" }` |
 | `command.speech` | `{ text, ms? }` |
-| `command.settings` | `{ speed?, size?, sound?, language?, name?, bottomOffset?, followFocus?, statusBarTopY?, vscodeBounds?, cursorHang?, reducedMotion?, debug?, ai? }` → hot-apply, companion persist lại. `vscodeBounds` = rect DIP cửa sổ VS Code (`{x,y,width,height}`) — companion dời overlay sang display chứa rect đó (multi-monitor). `cursorHang = {enabled, idleSeconds}` điều khiển tính năng đu con trỏ; `reducedMotion` tắt chạy/nhảy/đu; `debug` bật HUD overlay; `ai: AiSettings` cấu hình AI brain (M9, xem §5b) |
+| `command.settings` | `{ speed?, size?, sound?, language?, name?, bottomOffset?, followFocus?, statusBarTopY?, vscodeBounds?, cursorHang?, reducedMotion?, debug?, ai?, health? }` → hot-apply, companion persist lại. `vscodeBounds` = rect DIP cửa sổ VS Code (`{x,y,width,height}`) — companion dời overlay sang display chứa rect đó (multi-monitor). `cursorHang = {enabled, idleSeconds}` điều khiển tính năng đu con trỏ; `reducedMotion` tắt chạy/nhảy/đu; `debug` bật HUD overlay; `ai: AiSettings` cấu hình AI brain (M9, xem §5b); `health: HealthSettings` cấu hình Health coach (M10, xem §5c). **Payload bán phần**: field vắng mặt = giữ nguyên giá trị cũ (bounds watcher chỉ gửi `vscodeBounds`) |
 | `command.visibility` | `{ visible: bool }` |
 | `command.mood` | `{ mood: "happy"\|"neutral"\|"sad"\|"focus" }` |
 | `ai.ask` | `{ text }` — user hỏi Sakura trực tiếp (command `codePet.ai.ask`), companion trả lời qua speech bubble |
@@ -78,9 +78,20 @@ Companion trả `hello.ack` hoặc đóng kết nối nếu token sai.
 Companion chạy một "AI agent" best-effort trong Electron main:
 
 - `command.settings.ai` (`AiSettings`): `{ enabled, baseURL, model, apiKey, digestSeconds, mcpServers }` — provider OpenAI-compatible do user inject. `apiKey` plaintext trong settings.json (quyết định M9), chỉ đi qua WS loopback + token.
-- `mcpServers: McpServerCfg[]`: `{ name, command?, args?, env?, url? }` — stdio hoặc streamable-http. Companion **chỉ expose tool có `annotations.readOnlyHint === true`** cho LLM (read-only; write mode là M9-03).
+- `mcpServers: McpServerCfg[]`: `{ name, command?, args?, env?, url?, denyTools?, allowTools? }` — stdio hoặc streamable-http. **Read-only vĩnh viễn** (quyết định user): gate 3 tầng — tool có `annotations.readOnlyHint=true` luôn mở, `=false` luôn chặn; không hint (thực tế tempo/bitbucket nội bộ) → heuristic tên: bắt đầu bằng động từ đọc (`get/list/search/preview/validate/check…`) = mở, chứa động từ ghi nguyên từ (`create/update/delete/merge/comment/transition…`) = chặn; override per-server bằng `denyTools`/`allowTools` (substring, deny thắng).
 - Agent buffer các event (`editor.saved`, `git.committed`, `build.result`, `problems.count`, `terminal.run`, `debug.paused`) thành digest; mỗi `digestSeconds` (≥60) hoặc ngay khi có milestone (commit / build fail) → gọi LLM kèm tool MCP → câu trả lời đi vào speech bubble qua `command.speech` nội bộ (engine tự xếp queue, **không thay thế speech pool có sẵn**). LLM trả `SKIP` hoặc lỗi → im lặng, pool thoại cũ vẫn chạy.
+- LLM POST mặc định qua **`node:https`** (không dùng Electron `fetch` — Chromium network service có request treo vô hạn, AbortController không huỷ được; đo bằng log thật 2026-12-24). Tool loop ≤5 vòng, tool calls trong một vòng chạy song song, chạm trần → ép trả lời bằng chữ. Log tiến trình `[ai-llm]` từng vòng đẩy về Output channel qua `companion.log`.
 - Trạng thái agent báo về extension bằng `ai.status` (bảng §5).
+
+## 5c. Health coach (M10)
+
+Companion chạy `HealthCoach` (main process) — nhắc nhở sức khỏe deterministic, **không** best-effort như digest AI:
+
+- `command.settings.health` (`HealthSettings`): `{ enabled, waterMinutes (45), standMinutes (60), stretchMinutes (30), eyeMinutes (20) }` — phút giữa các lần nhắc; `0` = tắt loại đó.
+- Hiện diện suy từ `user.activity` / `editor.saved` / `editor.active` / `terminal.run` (đang ngồi) và `idle.tick {seconds}` (suy ra mốc hoạt động thật = now − seconds). Rời bàn >5 phút → im lặng; vắng >15 phút → reset bộ đếm + mạch ngồi (quay lại không bị nhắc dồn).
+- Tick 30s: tối đa 1 câu/lần, hai câu bất kỳ cách ≥4 phút, ưu tiên `stand` (ngồi liên tục quá `standMinutes`) > `water` > `stretch` > `eye`. Nhắc `stand` xong reset mạch ngồi.
+- Thoại: LLM sinh (mượn provider `codePet.ai.*` kể cả khi `ai.enabled=false`; prompt kèm giờ + số phút ngồi liên tục; timeout 20s) → lỗi/thiếu/SKIP thì fallback pool tĩnh 4 câu/loại xoay vòng. Câu nhắc đi qua `command.speech` như thoại AI (queue max 3).
+- `configure(undefined)` = payload bán phần → giữ nguyên (semantics giống `ai`, regression M9).
 
 ## 6. Handshake & security
 

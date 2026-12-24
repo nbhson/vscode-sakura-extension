@@ -94,6 +94,12 @@ export function registerCommands(
     refreshStatusBar();
   });
 
+  reg("codePet.health.toggle", async () => {
+    const enabled = cfg().get<boolean>("health.enabled", true);
+    await cfg().update("health.enabled", !enabled, vscode.ConfigurationTarget.Global);
+    // onDidChangeConfiguration sẽ tự pushSettings → companion configure coach.
+  });
+
   reg("codePet.ai.ask", async () => {
     if (!cfg().get<boolean>("ai.enabled", false)) {
       const pick = await vscode.window.showInformationMessage(

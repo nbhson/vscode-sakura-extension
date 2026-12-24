@@ -25,7 +25,8 @@
       { "command": "codePet.openCompanion", "title": "CodePet: Open Companion" },
       { "command": "codePet.showLogs", "title": "CodePet: Show Logs" },
       { "command": "codePet.ai.toggle", "title": "CodePet: Toggle AI Brain" },
-      { "command": "codePet.ai.ask", "title": "CodePet: Ask Sakura (AI)…" }
+      { "command": "codePet.ai.ask", "title": "CodePet: Ask Sakura (AI)…" },
+      { "command": "codePet.health.toggle", "title": "CodePet: Toggle Health Reminders" }
     ],
     "configuration": {
       "title": "CodePet",
@@ -154,6 +155,39 @@
               "allowTools": { "type": "array", "items": { "type": "string" } }
             }
           }
+        },
+        "codePet.health.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Bật **Health coach**: Sakura nhắc uống nước, đứng lên đi lại, vươn vai và nghỉ mắt khi bạn ngồi lì trong VS Code. Câu nhắc sinh từ LLM (nếu đã cấu hình `codePet.ai.*`), không thì dùng thoại có sẵn."
+        },
+        "codePet.health.waterMinutes": {
+          "type": "number",
+          "default": 45,
+          "minimum": 0,
+          "maximum": 480,
+          "markdownDescription": "Số phút giữa hai lần nhắc uống nước. `0` = tắt nhắc uống nước."
+        },
+        "codePet.health.standMinutes": {
+          "type": "number",
+          "default": 60,
+          "minimum": 0,
+          "maximum": 480,
+          "markdownDescription": "Ngồi liên tục quá số phút này thì Sakura nhắc đứng lên đi lại. `0` = tắt."
+        },
+        "codePet.health.stretchMinutes": {
+          "type": "number",
+          "default": 30,
+          "minimum": 0,
+          "maximum": 480,
+          "markdownDescription": "Số phút giữa hai lần nhắc vươn vai / giãn cơ. `0` = tắt."
+        },
+        "codePet.health.eyeMinutes": {
+          "type": "number",
+          "default": 20,
+          "minimum": 0,
+          "maximum": 480,
+          "markdownDescription": "Số phút giữa hai lần nhắc nghỉ mắt (quy tắc 20-20-20: mỗi 20 phút nhìn xa 20 giây). `0` = tắt."
         }
       }
     }

@@ -1,10 +1,11 @@
 import { app, BrowserWindow, ipcMain, screen } from "electron";
 import path from "node:path";
 import { exec } from "node:child_process";
-import { STATUS_BAR_HEIGHT, msg, type AnyMsg } from "@codepet/shared";
+import { STATUS_BAR_HEIGHT, msg, type AiSettings, type AnyMsg } from "@codepet/shared";
 import { startCompanionServer, type CompanionServerHandle } from "./ws-server";
 import { createOverlayWindow } from "./overlay-window";
 import { AiAgent } from "./ai/agent";
+import { HealthCoach } from "./health/coach";
 
 // Single-instance guard: the extension auto-spawns the companion, so a manual
 // launch must not render a duplicate pet (2 overlays = 2 Sakuras on screen).
@@ -16,6 +17,9 @@ const gotTheLock = app.requestSingleInstanceLock();
 let server: CompanionServerHandle | null = null;
 let win: BrowserWindow | null = null;
 let agent: AiAgent | null = null;
+let coach: HealthCoach | null = null;
+/** AI settings cuối cùng nhận được — HealthCoach mượn provider để sinh thoại. */
+let aiSettings: AiSettings | null = null;
 /** Pet lives "inside" VS Code: overlay follows VS Code focus (ADR-0001 hybrid). */
 let vsCodeFocused = true; // assume focused until the extension says otherwise
 let followFocus = true; // codePet.followVsCodeFocus — false = pet visible on all apps
@@ -174,11 +178,30 @@ if (!gotTheLock) {
       status: (state, note) => server?.broadcast(msg("ai.status", "companion", { state, note })),
       log: (line) => {
         console.log(`[ai] ${line}`);
-        // Bản packaged không ai đọc stdout → đẩy về Output channel "CodePet"
-        // của extension qua companion.log (protocol có sẵn, direction c→e).
         server?.broadcast(msg("companion.log", "companion", { level: "info", msg: line }));
       },
       characterName: () => characterName,
+    });
+
+    // Health coach (M10): nhắc uống nước / đứng lên / vươn vai / nghỉ mắt.
+    // Mượn provider của AI brain để sinh thoại biến hoá; thiếu provider hoặc
+    // LLM lỗi thì tự rơi về pool tĩnh tiếng Việt (không bao giờ im lặng).
+    coach = new HealthCoach({
+      say: (text, ms_) =>
+        win?.webContents.send("cp:msg", msg("command.speech", "companion", { text, ms: ms_ })),
+      log: (line) => {
+        console.log(`[health] ${line}`);
+        server?.broadcast(msg("companion.log", "companion", { level: "info", msg: line }));
+      },
+      characterName: () => characterName,
+      llmConfig: () =>
+        aiSettings && aiSettings.baseURL && aiSettings.model && aiSettings.apiKey
+          ? {
+              baseURL: aiSettings.baseURL,
+              model: aiSettings.model,
+              apiKey: aiSettings.apiKey,
+            }
+          : null,
     });
 
     server.onMessage((m: AnyMsg) => {
@@ -191,7 +214,9 @@ if (!gotTheLock) {
         } else win?.hide();
       }
       if (m.type === "command.settings") {
+        if (m.payload.ai !== undefined) aiSettings = m.payload.ai;
         agent?.configure(m.payload.ai);
+        coach?.configure(m.payload.health);
         if (typeof m.payload.name === "string" && m.payload.name) characterName = m.payload.name;
         if (
           m.payload.vscodeBounds &&
@@ -239,6 +264,8 @@ if (!gotTheLock) {
       // AI brain (M9): user hỏi trực tiếp (codePet.ai.ask) + buffer mọi event vào digest.
       if (m.type === "ai.ask") void agent?.ask(m.payload.text);
       agent?.onEvent(m);
+      // Health coach (M10): theo dõi mạch ngồi / hoạt động để nhắc đúng lúc.
+      coach?.onEvent(m);
     });
 
     // Overlay itself focused (user grabbing the pet) counts as "still in VS Code context".
@@ -268,6 +295,8 @@ if (!gotTheLock) {
   app.on("before-quit", () => {
     void agent?.dispose();
     agent = null;
+    coach?.dispose();
+    coach = null;
     void server?.close();
     server = null;
   });

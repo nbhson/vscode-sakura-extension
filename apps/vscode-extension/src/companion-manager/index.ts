@@ -12,6 +12,7 @@ import {
   type AnyMsg,
   type CharacterStateId,
   type EventType,
+  type HealthSettings,
   type McpServerCfg,
   type PayloadMap,
   type PortFile,
@@ -334,6 +335,15 @@ export class CompanionManager {
         (s) => s && typeof s.name === "string" && s.name && (s.command || s.url),
       ),
     };
+    const mins = (key: string, dflt: number): number =>
+      Math.max(0, Math.round(cfg.get<number>(key, dflt) || 0));
+    const health: HealthSettings = {
+      enabled: cfg.get<boolean>("health.enabled", true),
+      waterMinutes: mins("health.waterMinutes", 45),
+      standMinutes: mins("health.standMinutes", 60),
+      stretchMinutes: mins("health.stretchMinutes", 30),
+      eyeMinutes: mins("health.eyeMinutes", 20),
+    };
     this.send("command.settings", {
       bottomOffset: cfg.get<number>("overlayBottomOffset", 40) + 24, // user fine-tune + status bar height
       followFocus: cfg.get<boolean>("followVsCodeFocus", true),
@@ -348,6 +358,7 @@ export class CompanionManager {
       reducedMotion: cfg.get<boolean>("reducedMotion", false),
       debug: cfg.get<boolean>("debugOverlay", false),
       ai,
+      health,
     });
   }
 

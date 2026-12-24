@@ -141,9 +141,29 @@ lúc chờ LLM/MCP pet không im lặng, và khi AI lỗi thì pet vẫn "sống
   giờ gọi theo từng keystroke.
 - **Giọng điệu**: system prompt theo đúng §1 — tiếng Việt, ≤2 câu ngắn, 1 emoji, KHÔNG bịa số
   liệu; không có gì đáng nói → trả `SKIP` và im lặng.
-- **MCP read-only**: tool expose cho LLM phải có `annotations.readOnlyHint === true` (chuẩn
-  MCP); mặc định không rõ = chặn. Tên namespace `mcp__server__tool` để pet nêu được nguồn
-  ("PR #42 trên Bitbucket"). **Read-only vĩnh viễn** (quyết định user 2026-12-24): không có write mode
-  `writeMode=propose` — luôn hỏi user qua notification trước khi chạy.
+- **MCP read-only**: gate 3 tầng — `annotations.readOnlyHint=true` luôn mở / `=false` luôn chặn
+  (chuẩn MCP); server không gắn hint (thực tế: tempo/bitbucket nội bộ) → heuristic tên tool
+  (bắt đầu bằng động từ đọc = mở, chứa động từ ghi nguyên từ = chặn); override per-server
+  `denyTools`/`allowTools`. Tên namespace `mcp__server__tool` để pet nêu được nguồn
+  ("PR #42 trên Bitbucket"). **Read-only vĩnh viễn** (quyết định user 2026-12-24): không có
+  write mode, không đề xuất ghi.
 - **Trạng thái**: `ai.status` (thinking/idle/error) → status bar 🧠/🤕; user hỏi thẳng qua
   command `codePet.ai.ask`.
+
+## 9. Health coach (M10) — nhắc nhở sức khỏe
+
+Sakura để ý sức khỏe chủ nhân: **uống nước · đứng lên đi lại · vươn vai · nghỉ mắt 20-20-20**.
+Khác digest AI (best-effort, im lặng khi lỗi), nhắc sức khỏe là **deterministic**: đến hạn là
+có câu nói — LLM chỉ làm câu nhắc biến hoá đúng ngữ cảnh (giờ giấc, số phút ngồi liên tục),
+LLM thiếu/lỗi thì fallback pool tĩnh tiếng Việt.
+
+- **Settings** `codePet.health.*`: `enabled` (mặc định bật), `waterMinutes` 45, `standMinutes`
+  60 (ngồi liên tục), `stretchMinutes` 30, `eyeMinutes` 20; `0` = tắt từng loại. Command
+  `CodePet: Toggle Health Reminders`.
+- **Hiện diện**: suy từ `user.activity`/`editor.*`/`terminal.run` + `idle.tick {seconds}`.
+  Rời bàn >5 phút → im lặng (không nhắc người vắng mặt); vắng >15 phút → reset bộ đếm và
+  mạch ngồi (coi như đã nghỉ ngơi, quay lại không bị "mắng" dồn dập).
+- **Chống dồn dập**: tick 30s, tối đa 1 câu/lần, hai câu nhắc bất kỳ cách ≥4 phút; ưu tiên
+  đứng lên > nước > vươn vai > mắt; nhắc đứng xong reset mạch ngồi.
+- **Etiquette (§6)**: câu nhắc đi qua speech queue (max 3) như mọi thoại khác — không dialog,
+  không notification, không chặn thao tác; giọng quan tâm tinh nghịch, không dạy đời.

@@ -40,6 +40,20 @@ export interface McpServerCfg {
   allowTools?: string[];
 }
 
+/** Cấu hình Health coach đẩy qua `command.settings.health` (M10).
+ *  Mọi interval tính bằng phút; `0` = tắt loại nhắc đó. */
+export interface HealthSettings {
+  enabled: boolean;
+  /** Nhắc uống nước định kỳ (mặc định 45). */
+  waterMinutes: number;
+  /** Ngồi liên tục quá số phút này → nhắc đứng lên đi lại (mặc định 60). */
+  standMinutes: number;
+  /** Nhắc vươn vai/giãn cơ định kỳ (mặc định 30). */
+  stretchMinutes: number;
+  /** Nhắc nghỉ mắt 20-20-20 định kỳ (mặc định 20; 0 = tắt). */
+  eyeMinutes: number;
+}
+
 /** Cấu hình AI brain đẩy qua `command.settings.ai` (M9). */
 export interface AiSettings {
   enabled: boolean;
@@ -137,6 +151,9 @@ export interface PayloadMap {
     /** AI brain (M9): LLM provider inject + MCP servers. Thoại pool cũ VẪN chạy
      *  song song — AI chỉ BỔ SUNG thoại động qua speech queue, không thay thế. */
     ai?: AiSettings;
+    /** Health coach (M10): nhắc uống nước / đứng lên / vươn vai / nghỉ mắt.
+     *  Thoại sinh từ LLM (nếu có provider) hoặc pool tĩnh — luôn có câu nói. */
+    health?: HealthSettings;
   };
   "command.visibility": { visible: boolean };
   "command.mood": { mood: Mood };

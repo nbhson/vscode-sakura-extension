@@ -5,6 +5,16 @@ Tất cả thay đổi đáng chú ý của CodePet. Format theo [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- 💪 **Health coach (M10)**: Sakura nhắc nhở sức khỏe khi bạn ngồi lì trong VS Code —
+  uống nước (`codePet.health.waterMinutes`, mặc định 45), đứng lên đi lại khi ngồi liên tục
+  quá `standMinutes` (60), vươn vai giãn cơ mỗi `stretchMinutes` (30) và nghỉ mắt 20-20-20
+  mỗi `eyeMinutes` (20). `codePet.health.enabled` (mặc định bật) + command
+  `CodePet: Toggle Health Reminders`; `0` = tắt từng loại nhắc. Chỉ nhắc khi thực sự đang
+  ngồi (theo `user.activity`/`idle.tick`), rời bàn >5 phút → im lặng, vắng >15 phút → reset
+  bộ đếm; hai câu nhắc bất kỳ cách nhau ≥4 phút; ưu tiên đứng > nước > vươn vai > mắt.
+  Câu nhắc sinh từ LLM (mượn provider `codePet.ai.*`, prompt kèm giờ + số phút ngồi liên tục,
+  timeout 20s) — LLM thiếu/lỗi/SKIP thì fallback pool tĩnh tiếng Việt xoay vòng, không bao giờ
+  im lặng khi đến hạn. Protocol `command.settings.health` (`HealthSettings`). 14 tests.
 - 🧠 **AI brain (M9)**: inject provider OpenAI-compatible (`codePet.ai.{enabled,baseURL,model,apiKey,digestSeconds}`)
   — Sakura nói **thoại động** sinh từ LLM theo digest hoạt động (mỗi 5 phút) + milestone tức thì
   (commit, build fail, cooldown 45s). MCP client read-only (`codePet.ai.mcpServers`, stdio +
@@ -51,3 +61,22 @@ Tất cả thay đổi đáng chú ý của CodePet. Format theo [Keep a Changel
 - Bộ tài liệu thiết kế nền tảng (Phase 0):
   `ARCHITECTURE.md`, `DECISIONS.md` (ADR-0001→0008), `PROTOCOL.md`,
   `DESIGN.md`, `ANIMATION.md`, `PLAN.md` (M1–M8), `SETUP.md`, `TASKS/BACKLOG.md`.
+
+### Fixed
+- 🧠 AI brain: `command.settings` bán phần (bounds watcher chỉ gửi `vscodeBounds`) không còn
+  làm tắt AI brain — `configure(undefined)` = giữ nguyên, `null`/`enabled:false` mới là tắt.
+- 🧠 LLM transport mặc định chuyển từ Electron `fetch` sang **`node:https`**: fetch trong
+  Electron main (Chromium network service) có request treo vô hạn và AbortController không
+  huỷ được (log thật: vòng 1 POST im lặng >235s dù timeout 60s); node:https + socket timeout
+  cắt cứng. Tests inject `fetchImpl` như cũ + 4 test node:http thật (kể cả server treo).
+- 🧠 Tool loop: `MAX_TOOL_ROUNDS` 3→5; chạm trần thì thực thi nốt lô tool cuối rồi ép model
+  trả lời bằng chữ (không còn lỗi "model returned empty content"); tool calls trong một vòng
+  chạy **song song** (`Promise.all`) — câu hỏi nhiều repo nhanh hơn hàng chục lần; log tiến
+  trình từng vòng (`[ai-llm]`) đẩy về Output channel qua `companion.log`.
+- 🔌 MCP read-only gate: server thật (tempo/bitbucket) không gắn `annotations.readOnlyHint`
+  → gate 3 tầng: hint (nếu có) → heuristic tên tool (bắt đầu bằng động từ đọc = mở; chứa
+  động từ ghi nguyên từ = chặn) → override `denyTools`/`allowTools` per-server. Kết quả thật:
+  tempo 7/9, bitbucket 28/39 tool mở, mọi tool ghi vẫn chặn.
+- 🔌 Bitbucket TLS: `BITBUCKET_INSECURE_SSL=true` (axios httpsAgent của server chặn
+  `NODE_TLS_REJECT_UNAUTHORIZED`) + `codePet.ai.userHint` cho đại từ "tôi/mình"
+  (`get_current_user` 404 trên Bitbucket Server bản nội bộ → denyTools).

@@ -103,6 +103,14 @@
 - [x] `M9-05` ~~writeMode=propose~~ — **user chốt 2026-12-24: KHÔNG cấp quyền ghi, read-only vĩnh viễn.** Hai lớp bảo vệ: (1) `WORKLOG_WRITE_ENABLED=false` trong env server, (2) hub chỉ expose tool `annotations.readOnlyHint===true`. Phần code M9-03 (hub filter) giữ nguyên làm chốt chặn.
 - [ ] `M9-06` **Demo + AC checklist M9** (cấu hình qwen-cloud + tempo/bitbucket MCP thật, verify thoại động + đọc ticket/PR)
 
+## M10 — Health coach (nhắc nhở sức khỏe) ✅ core (2026-12-24)
+
+- [x] `M10-01` **HealthCoach** (`companion/src/health/coach.ts`): 4 loại nhắc — uống nước (`waterMinutes` 45), đứng lên đi lại khi ngồi liên tục quá `standMinutes` (60), vươn vai (`stretchMinutes` 30), nghỉ mắt 20-20-20 (`eyeMinutes` 20). Hiện diện suy từ `user.activity`/`editor.*`/`idle.tick` (rời bàn >5 phút → im lặng; vắng >15 phút → reset bộ đếm + mạch ngồi); MIN_GAP 4 phút giữa 2 câu nhắc bất kỳ, mỗi tick (30s) tối đa 1 câu, ưu tiên stand > water > stretch > eye; `0` = tắt từng loại. 14 tests.
+- [x] `M10-02` **Thoại LLM + fallback pool**: mượn provider `codePet.ai.*` (không cần `ai.enabled`) sinh câu nhắc biến hoá theo giờ + số phút ngồi liên tục (timeout 20s); LLM thiếu/lỗi/SKIP → pool tĩnh 4 câu/loại xoay vòng — đến hạn là CÓ câu nói, không im lặng.
+- [x] `M10-03` **Wiring + settings**: protocol `HealthSettings` + `command.settings.health`; extension schema `codePet.health.*` + pushSettings + command `codePet.health.toggle`; main.ts tạo coach, chuyển tiếp event, dispose; `configure(undefined)` = payload bán phần (regression M9 không lặp lại).
+- [x] `M10-04` **LLM transport node:https** (fix treo Electron fetch): POST mặc định qua `node:https` + socket timeout cứng (probe thật: Electron fetch treo >235s không abort được); `fetchImpl` chỉ dành cho test; 4 test node:http thật gồm ca server treo.
+- [ ] `M10-05` **Demo + AC checklist M10** (ngồi làm việc thật ≥1h, verify đủ 4 loại nhắc xuất hiện đúng nhịp, không nhắc khi rời bàn)
+
 ## Art track (song song)
 
 - [x] `ART-01` concept + turnaround Sakura — ✅ `concept-sheet.png` (qwen-image-3.0-pro, user duyệt 22/12)
