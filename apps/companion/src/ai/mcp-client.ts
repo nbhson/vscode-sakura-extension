@@ -62,12 +62,22 @@ export function toToolDefs(infos: McpToolInfo[]): ToolDef[] {
 /**
  * Read-only gate (M9, user chốt KHÔNG quyền ghi):
  * 1. Server có gắn `annotations.readOnlyHint` (chuẩn MCP) → theo hint.
- * 2. Server KHÔNG gắn hint (thực tế: tempo/bitbucket nội bộ đều vậy) → heuristic
- *    động từ write trong tên tool; đọc (get/list/search/preview/validate/summary…) cho qua.
+ * 2. Server KHÔNG gắn hint (thực tế: tempo/bitbucket nội bộ đều vậy) → heuristic:
+ *    tên BẮT ĐẦU bằng động từ đọc (get/list/search/preview/validate/check…) → mở;
+ *    còn lại chứa động từ ghi dưới dạng một từ nguyên (create/update/delete/merge/
+ *    comment/transition…) → chặn. Chặn substring thô sẽ giết nhầm tool đọc như
+ *    get_pull_request_comments / get_repo_commits ("comment"/"commit" là danh từ).
  * 3. Override thủ công per-server: denyTools chặn thêm, allowTools ép mở.
  */
-const WRITE_VERB =
-  /(create|update|upsert|delete|remove|insert|merge|approve|unapprove|decline|comment|assign|transition|fork|watch|unwatch|vote|upload|publish|push|commit|edit|modify|rename|move_|close|reopen|resolve|label|link|attach|set_|add_)/i;
+const READ_PREFIX =
+  /^(get|list|search|fetch|query|preview|validate|check|count|has|read|view|show|find|grep|describe|lookup|whoami)(_|$)/;
+const WRITE_WORD = new Set([
+  "create", "update", "upsert", "delete", "remove", "insert", "merge", "approve",
+  "unapprove", "decline", "comment", "assign", "transition", "fork", "watch",
+  "unwatch", "vote", "upload", "publish", "push", "commit", "edit", "modify",
+  "rename", "close", "reopen", "resolve", "label", "link", "attach", "set",
+  "add", "move", "manage", "share", "star", "subscribe", "cancel", "revoke",
+]);
 
 export function isReadOnlyTool(tool: {
   name: string;
@@ -76,7 +86,9 @@ export function isReadOnlyTool(tool: {
   const hint = tool.annotations?.readOnlyHint;
   if (hint === true) return true;
   if (hint === false) return false;
-  return !WRITE_VERB.test(tool.name);
+  const name = tool.name.toLowerCase();
+  if (READ_PREFIX.test(name)) return true;
+  return !name.split(/[^a-z0-9]+/).some((seg) => WRITE_WORD.has(seg));
 }
 
 /** Gate cuối kèm override per-server (deny thắng allow). */

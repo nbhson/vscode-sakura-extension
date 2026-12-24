@@ -68,6 +68,12 @@ describe("helpers thuần", () => {
     expect(isReadOnlyTool({ name: "delete_repo" })).toBe(false);
     expect(isReadOnlyTool({ name: "merge_pull_request" })).toBe(false);
     expect(isReadOnlyTool({ name: "comment_on_pr" })).toBe(false);
+    expect(isReadOnlyTool({ name: "manage_comment" })).toBe(false);
+    // danh từ giữa tên không được chặn nhầm tool đọc:
+    expect(isReadOnlyTool({ name: "get_pull_request_comments" })).toBe(true);
+    expect(isReadOnlyTool({ name: "get_repo_commits" })).toBe(true);
+    expect(isReadOnlyTool({ name: "list_pr_commits" })).toBe(true);
+    expect(isReadOnlyTool({ name: "get_pull_request_merge_status" })).toBe(true);
   });
 
   it("toolAllowed: denyTools thắng allowTools thắng heuristic", () => {
