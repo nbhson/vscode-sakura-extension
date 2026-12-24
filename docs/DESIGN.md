@@ -127,3 +127,23 @@ Contrast text trong bubble ≥ 4.5:1 trên cả light/dark (dùng `--cp-ink-900`
 - [ ] Phản ứng đúng 6 events: save, active-editor, build ok/fail, focus, commit
 - [ ] Cài đặt: companion dmg/nsis + extension vsix, ≤ 5 phút từ tải về đến thấy Sakura đi lại
 - [ ] Uninstall sạch: không process mồ côi, không file rác
+
+## 8. AI brain (M9) — thoại động + MCP read-only
+
+**Nguyên tắc số 1: AI là lớp BỔ SUNG, không thay thế.** Speech pool có sẵn (§3) vẫn phản ứng
+tức thì mọi event; AI brain chỉ nối thêm câu thoại sinh từ LLM vào speech queue (max 3) — trong
+lúc chờ LLM/MCP pet không im lặng, và khi AI lỗi thì pet vẫn "sống" bình thường.
+
+- **Provider inject**: user tự khai `codePet.ai.{baseURL, model, apiKey}` (OpenAI-compatible,
+  phải hỗ trợ function calling). Không hardcode provider nào.
+- **Nhịp gọi LLM** (tiết kiệm token): digest gộp hoạt động mỗi `digestSeconds` (≥60s, mặc định
+  300s) + milestone tức thì (commit / build fail) với cooldown 45s giữa 2 lần auto. Không bao
+  giờ gọi theo từng keystroke.
+- **Giọng điệu**: system prompt theo đúng §1 — tiếng Việt, ≤2 câu ngắn, 1 emoji, KHÔNG bịa số
+  liệu; không có gì đáng nói → trả `SKIP` và im lặng.
+- **MCP read-only**: tool expose cho LLM phải có `annotations.readOnlyHint === true` (chuẩn
+  MCP); mặc định không rõ = chặn. Tên namespace `mcp__server__tool` để pet nêu được nguồn
+  ("PR #42 trên Bitbucket"). Ghi (transition/comment/worklog) chỉ mở ở phase 2 với
+  `writeMode=propose` — luôn hỏi user qua notification trước khi chạy.
+- **Trạng thái**: `ai.status` (thinking/idle/error) → status bar 🧠/🤕; user hỏi thẳng qua
+  command `codePet.ai.ask`.

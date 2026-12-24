@@ -54,6 +54,17 @@ describe("direction table", () => {
   it("interaction events allowed at extension", () => {
     expect(isAllowedDirection(asMsg("interaction.clicked", "companion"), "extension")).toBe(true);
   });
+  it("ai.ask chỉ đi extension→companion, ai.status chỉ đi companion→extension (M9)", () => {
+    expect(isAllowedDirection(asMsg("ai.ask", "extension"), "companion")).toBe(true);
+    expect(isAllowedDirection(asMsg("ai.ask", "companion"), "extension")).toBe(false);
+    expect(isAllowedDirection(asMsg("ai.status", "companion"), "extension")).toBe(true);
+    expect(isAllowedDirection(asMsg("ai.status", "extension"), "companion")).toBe(false);
+  });
+  it("ai.ask/ai.status được parseMsg chấp nhận", () => {
+    const raw = JSON.stringify(msg("ai.status", "companion", { state: "thinking" }));
+    const parsed = parseMsg(raw);
+    expect(parsed.ok).toBe(true);
+  });
   it("ping/pong bidirectional", () => {
     expect(isAllowedDirection(asMsg("ping", "companion"), "extension")).toBe(true);
     expect(isAllowedDirection(asMsg("pong", "extension"), "companion")).toBe(true);

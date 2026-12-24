@@ -5,6 +5,14 @@ Tất cả thay đổi đáng chú ý của CodePet. Format theo [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- 🧠 **AI brain (M9)**: inject provider OpenAI-compatible (`codePet.ai.{enabled,baseURL,model,apiKey,digestSeconds}`)
+  — Sakura nói **thoại động** sinh từ LLM theo digest hoạt động (mỗi 5 phút) + milestone tức thì
+  (commit, build fail, cooldown 45s). MCP client read-only (`codePet.ai.mcpServers`, stdio +
+  streamable-http): LLM đọc được Jira/Bitbucket/Tempo qua tool `mcp__server__tool` (chỉ tool có
+  `readOnlyHint=true`, auto-restart ≤2). **Không thay thế speech pool có sẵn** — trong lúc chờ
+  LLM/MCP pet vẫn nói thoại cũ, câu AI nối tiếp vào speech queue (max 3); lỗi/SKIP → im lặng.
+  Command `codePet.ai.toggle`, `codePet.ai.ask` (hỏi thẳng Sakura); status bar 🧠/🤕 + `ai.status`;
+  protocol `ai.ask`/`ai.status` + `command.settings.ai`. 31 tests mới (llm/agent/mcp/protocol).
 - ✨ **Cursor-hang (đu con trỏ chuột)**: chuột đứng yên ≥ `codePet.cursorHang.idleSeconds` (mặc định 30s)
   trong VS Code → Sakura chạy tới (`chase`), leo lên (`climb`) và đu vào con trỏ (`hang`);
   di chuột/scroll/click/gõ phím (`user.activity`) → buông, rơi (`fall`), tiếp đất (`land`) rồi đi tiếp.

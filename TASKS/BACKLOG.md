@@ -94,6 +94,15 @@
 - [ ] `M8-05` troubleshooting docs + CHANGELOG 0.1.0
 - [ ] `M8-06` **Release v0.1.0** 🌸
 
+## M9 — AI Brain (inject LLM + MCP read-only) ✅ core (2026-12-24)
+
+- [x] `M9-01` **LLM client OpenAI-compatible** (`companion/src/ai/llm.ts`): `POST {baseURL}/chat/completions`, tool-call loop ≤3 vòng, timeout 60s + 1 retry. Settings `codePet.ai.{enabled,baseURL,model,apiKey,digestSeconds}` push qua `command.settings.ai`. Thoại động = lớp BỔ SUNG: engine speech pool vẫn chạy như cũ, câu AI nối vào speech queue (max 3) qua `command.speech`; LLM lỗi/trả `SKIP` → im lặng. 7 tests.
+- [x] `M9-02` **Agent + digest** (`ai/agent.ts`, `ai/persona.ts`): buffer event (saved/commit/build/problems/terminal/debug.paused) → digest mỗi `digestSeconds` (≥60) + milestone tức thì (commit, build fail) với cooldown 45s; persona system prompt tiếng Việt (≤2 câu, không bịa số liệu). 13 tests.
+- [x] `M9-03` **MCP client read-only** (`ai/mcp-client.ts`): JSON-RPC stdio (spawn, newline-delimited) + streamable-http (SSE/JSON, session id); chỉ expose tool `annotations.readOnlyHint===true`, namespace `mcp__server__tool`, auto-restart ≤2 lần, server chết không chặn server khác. Config `codePet.ai.mcpServers`. 9 tests.
+- [x] `M9-04` **Extension UI**: `ai.status` → status bar 🧠/🤕 + tooltip note; commands `codePet.ai.toggle`, `codePet.ai.ask` (input box → `ai.ask` → bubble); menu item; protocol `ai.ask`/`ai.status` + direction tests.
+- [ ] `M9-05` **writeMode=propose** (M9 phase 2): LLM muốn ghi (transition Jira, comment Bitbucket, Tempo worklog) → `ai.proposal` → VS Code notification duyệt trước khi chạy; whitelist + rate-limit 1 write/5 phút
+- [ ] `M9-06` **Demo + AC checklist M9** (cấu hình qwen-cloud + mcp-atlassian thật, verify thoại động + đọc ticket)
+
 ## Art track (song song)
 
 - [x] `ART-01` concept + turnaround Sakura — ✅ `concept-sheet.png` (qwen-image-3.0-pro, user duyệt 22/12)

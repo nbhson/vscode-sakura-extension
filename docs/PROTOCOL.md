@@ -58,9 +58,10 @@ Companion trả `hello.ack` hoặc đóng kết nối nếu token sai.
 | `command.state` | `{ state: CharacterStateId, force?: true }` |
 | `command.emote` | `{ emote: "wave"\|"shrug"\|"heart"\|"zzz" }` |
 | `command.speech` | `{ text, ms? }` |
-| `command.settings` | `{ speed?, size?, sound?, language?, name?, bottomOffset?, followFocus?, statusBarTopY?, vscodeBounds?, cursorHang?, reducedMotion?, debug? }` → hot-apply, companion persist lại. `vscodeBounds` = rect DIP cửa sổ VS Code (`{x,y,width,height}`) — companion dời overlay sang display chứa rect đó (multi-monitor). `cursorHang = {enabled, idleSeconds}` điều khiển tính năng đu con trỏ; `reducedMotion` tắt chạy/nhảy/đu; `debug` bật HUD overlay |
+| `command.settings` | `{ speed?, size?, sound?, language?, name?, bottomOffset?, followFocus?, statusBarTopY?, vscodeBounds?, cursorHang?, reducedMotion?, debug?, ai? }` → hot-apply, companion persist lại. `vscodeBounds` = rect DIP cửa sổ VS Code (`{x,y,width,height}`) — companion dời overlay sang display chứa rect đó (multi-monitor). `cursorHang = {enabled, idleSeconds}` điều khiển tính năng đu con trỏ; `reducedMotion` tắt chạy/nhảy/đu; `debug` bật HUD overlay; `ai: AiSettings` cấu hình AI brain (M9, xem §5b) |
 | `command.visibility` | `{ visible: bool }` |
 | `command.mood` | `{ mood: "happy"\|"neutral"\|"sad"\|"focus" }` |
+| `ai.ask` | `{ text }` — user hỏi Sakura trực tiếp (command `codePet.ai.ask`), companion trả lời qua speech bubble |
 
 ## 5. Interaction events (cmp → ext)
 
@@ -70,6 +71,16 @@ Companion trả `hello.ack` hoặc đóng kết nối nếu token sai.
 | `interaction.dragged` | `{ from, to }` | — |
 | `interaction.stateChanged` | `{ from, to, reason }` | update status bar text |
 | `companion.log` | `{ level, msg }` | ghi vào Output channel "CodePet" |
+| `ai.status` | `{ state: "thinking"\|"idle"\|"error", note? }` | status bar 🧠 (thinking) / 🤕 (error), tooltip kèm note |
+
+## 5b. AI brain (M9)
+
+Companion chạy một "AI agent" best-effort trong Electron main:
+
+- `command.settings.ai` (`AiSettings`): `{ enabled, baseURL, model, apiKey, digestSeconds, mcpServers }` — provider OpenAI-compatible do user inject. `apiKey` plaintext trong settings.json (quyết định M9), chỉ đi qua WS loopback + token.
+- `mcpServers: McpServerCfg[]`: `{ name, command?, args?, env?, url? }` — stdio hoặc streamable-http. Companion **chỉ expose tool có `annotations.readOnlyHint === true`** cho LLM (read-only; write mode là M9-03).
+- Agent buffer các event (`editor.saved`, `git.committed`, `build.result`, `problems.count`, `terminal.run`, `debug.paused`) thành digest; mỗi `digestSeconds` (≥60) hoặc ngay khi có milestone (commit / build fail) → gọi LLM kèm tool MCP → câu trả lời đi vào speech bubble qua `command.speech` nội bộ (engine tự xếp queue, **không thay thế speech pool có sẵn**). LLM trả `SKIP` hoặc lỗi → im lặng, pool thoại cũ vẫn chạy.
+- Trạng thái agent báo về extension bằng `ai.status` (bảng §5).
 
 ## 6. Handshake & security
 
@@ -93,7 +104,7 @@ export type EventType =
   | "build.result" | "problems.count" | "git.committed" | "debug.paused"
   | "focus.changed" | "idle.tick" | "user.activity"
   | "interaction.clicked" | "interaction.dragged" | "interaction.stateChanged"
-  | "companion.log";
+  | "companion.log" | "ai.ask" | "ai.status";
 
 export interface PayloadMap { /* per-type interfaces, xem bảng trên */ }
 

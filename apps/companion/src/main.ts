@@ -1,9 +1,10 @@
 import { app, BrowserWindow, ipcMain, screen } from "electron";
 import path from "node:path";
 import { exec } from "node:child_process";
-import { STATUS_BAR_HEIGHT, type AnyMsg } from "@codepet/shared";
+import { STATUS_BAR_HEIGHT, msg, type AnyMsg } from "@codepet/shared";
 import { startCompanionServer, type CompanionServerHandle } from "./ws-server";
 import { createOverlayWindow } from "./overlay-window";
+import { AiAgent } from "./ai/agent";
 
 // Single-instance guard: the extension auto-spawns the companion, so a manual
 // launch must not render a duplicate pet (2 overlays = 2 Sakuras on screen).
@@ -14,6 +15,7 @@ const gotTheLock = app.requestSingleInstanceLock();
 
 let server: CompanionServerHandle | null = null;
 let win: BrowserWindow | null = null;
+let agent: AiAgent | null = null;
 /** Pet lives "inside" VS Code: overlay follows VS Code focus (ADR-0001 hybrid). */
 let vsCodeFocused = true; // assume focused until the extension says otherwise
 let followFocus = true; // codePet.followVsCodeFocus — false = pet visible on all apps
@@ -23,6 +25,8 @@ let floorOffset = STATUS_BAR_HEIGHT;
 /** Rect DIP của cửa sổ VS Code (extension gửi) — basis chọn display khi multi-monitor. */
 let lastVscodeBounds: { x: number; y: number; width: number; height: number } | null = null;
 let lastStatusBarTopY: number | null = null;
+/** Tên nhân vật (command.settings.name) — dùng cho AI persona. */
+let characterName = "Sakura";
 
 /** workArea của display CHỨA VS Code (không phải màn hình chính) — sàn phải tính từ đây. */
 function overlayWorkArea(): Electron.Rectangle {
@@ -162,6 +166,16 @@ if (!gotTheLock) {
     });
     console.log(`codepet companion: ws://127.0.0.1:${server.port}`);
 
+    // AI brain (M9): thoại động sinh từ LLM + MCP read-only. KHÔNG thay speech
+    // pool của engine — câu AI đi qua command.speech, engine nối vào queue (max 3).
+    agent = new AiAgent({
+      say: (text, ms_) =>
+        win?.webContents.send("cp:msg", msg("command.speech", "companion", { text, ms: ms_ })),
+      status: (state, note) => server?.broadcast(msg("ai.status", "companion", { state, note })),
+      log: (line) => console.log(`[ai] ${line}`),
+      characterName: () => characterName,
+    });
+
     server.onMessage((m: AnyMsg) => {
       win?.webContents.send("cp:msg", m);
       if (m.type === "companion.quit") app.quit();
@@ -172,6 +186,8 @@ if (!gotTheLock) {
         } else win?.hide();
       }
       if (m.type === "command.settings") {
+        agent?.configure(m.payload.ai);
+        if (typeof m.payload.name === "string" && m.payload.name) characterName = m.payload.name;
         if (
           m.payload.vscodeBounds &&
           typeof m.payload.vscodeBounds.width === "number" &&
@@ -215,6 +231,9 @@ if (!gotTheLock) {
           scheduleHideWhenIdle();
         }
       }
+      // AI brain (M9): user hỏi trực tiếp (codePet.ai.ask) + buffer mọi event vào digest.
+      if (m.type === "ai.ask") void agent?.ask(m.payload.text);
+      agent?.onEvent(m);
     });
 
     // Overlay itself focused (user grabbing the pet) counts as "still in VS Code context".
@@ -242,6 +261,8 @@ if (!gotTheLock) {
   app.on("window-all-closed", () => app.quit());
 
   app.on("before-quit", () => {
+    void agent?.dispose();
+    agent = null;
     void server?.close();
     server = null;
   });

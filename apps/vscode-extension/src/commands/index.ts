@@ -75,4 +75,42 @@ export function registerCommands(
   reg("codePet.showLogs", () =>
     vscode.commands.executeCommand("workbench.action.output.show.extension-output-sonnguyen.codepet-vscode-extension-#3-CodePet"),
   );
+
+  // ── AI brain (M9) ────────────────────────────────────────────────────────
+
+  reg("codePet.ai.toggle", async () => {
+    const enabled = cfg().get<boolean>("ai.enabled", false);
+    await cfg().update("ai.enabled", !enabled, vscode.ConfigurationTarget.Global);
+    if (!enabled) {
+      const model = cfg().get<string>("ai.model", "");
+      const baseURL = cfg().get<string>("ai.baseURL", "");
+      if (!model || !baseURL) {
+        void vscode.window.showWarningMessage(
+          "🧠 AI brain đã bật nhưng thiếu codePet.ai.baseURL / codePet.ai.model — Sakura chưa gọi LLM được đâu.",
+        );
+      }
+    }
+    // onDidChangeConfiguration sẽ tự pushSettings → companion configure agent.
+    refreshStatusBar();
+  });
+
+  reg("codePet.ai.ask", async () => {
+    if (!cfg().get<boolean>("ai.enabled", false)) {
+      const pick = await vscode.window.showInformationMessage(
+        "AI brain đang tắt — bật luôn không?",
+        "Bật ngay",
+      );
+      if (pick === "Bật ngay") {
+        await cfg().update("ai.enabled", true, vscode.ConfigurationTarget.Global);
+      } else return;
+    }
+    const text = await vscode.window.showInputBox({
+      prompt: "Hỏi Sakura (AI brain — có thể đọc Jira/Bitbucket qua MCP)",
+      validateInput: (v) => (v.trim().length > 0 && v.length <= 300 ? null : "1–300 ký tự"),
+    });
+    if (!text?.trim()) return;
+    if (!manager.send("ai.ask", { text: text.trim() })) {
+      void vscode.window.showWarningMessage("Companion chưa kết nối — thử lại sau nhé.");
+    }
+  });
 }

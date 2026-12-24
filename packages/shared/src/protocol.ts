@@ -25,6 +25,30 @@ export type CharacterStateId =
 export type Mood = "happy" | "neutral" | "sad" | "focus";
 export type Emote = "wave" | "shrug" | "heart" | "zzz";
 
+/** Một MCP server do user khai báo trong `codePet.ai.mcpServers`. */
+export interface McpServerCfg {
+  name: string;
+  /** stdio transport: lệnh chạy server (vd "mcp-atlassian", "npx"). */
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  /** streamable-http transport (thắng command nếu có cả hai). */
+  url?: string;
+}
+
+/** Cấu hình AI brain đẩy qua `command.settings.ai` (M9). */
+export interface AiSettings {
+  enabled: boolean;
+  /** OpenAI-compatible base URL, vd https://…/compatible-mode/v1 */
+  baseURL: string;
+  model: string;
+  /** Plaintext theo quyết định thiết kế M9 — chỉ đi qua WS localhost + token. */
+  apiKey: string;
+  /** Chu kỳ digest hoạt động → LLM (giây, ≥60). */
+  digestSeconds: number;
+  mcpServers: McpServerCfg[];
+}
+
 export type EventType =
   // lifecycle
   | "hello"
@@ -57,7 +81,10 @@ export type EventType =
   | "interaction.clicked"
   | "interaction.dragged"
   | "interaction.stateChanged"
-  | "companion.log";
+  | "companion.log"
+  // AI brain (M9)
+  | "ai.ask"
+  | "ai.status";
 
 export interface PayloadMap {
   hello: {
@@ -100,6 +127,9 @@ export interface PayloadMap {
     reducedMotion?: boolean;
     /** Bật debug HUD trong overlay (fps, state, physics). */
     debug?: boolean;
+    /** AI brain (M9): LLM provider inject + MCP servers. Thoại pool cũ VẪN chạy
+     *  song song — AI chỉ BỔ SUNG thoại động qua speech queue, không thay thế. */
+    ai?: AiSettings;
   };
   "command.visibility": { visible: boolean };
   "command.mood": { mood: Mood };
@@ -121,6 +151,11 @@ export interface PayloadMap {
   "interaction.dragged": { from: { x: number; y: number }; to: { x: number; y: number } };
   "interaction.stateChanged": { from: CharacterStateId; to: CharacterStateId; reason: string };
   "companion.log": { level: "info" | "warn" | "error"; msg: string };
+
+  /** Extension → companion: user hỏi Sakura trực tiếp (command codePet.ai.ask). */
+  "ai.ask": { text: string };
+  /** Companion → extension: trạng thái AI brain cho status bar / tooltip. */
+  "ai.status": { state: "thinking" | "idle" | "error"; note?: string };
 }
 
 export interface Msg<T extends EventType = EventType> {
@@ -174,6 +209,8 @@ const EVENT_TYPES = new Set<string>([
   "interaction.dragged",
   "interaction.stateChanged",
   "companion.log",
+  "ai.ask",
+  "ai.status",
 ]);
 
 /**
@@ -225,6 +262,7 @@ const EXTENSION_TO_COMPANION = new Set<string>([
   "focus.changed",
   "idle.tick",
   "user.activity",
+  "ai.ask",
   "companion.quit",
 ]);
 const COMPANION_TO_EXTENSION = new Set<string>([
@@ -235,6 +273,7 @@ const COMPANION_TO_EXTENSION = new Set<string>([
   "interaction.dragged",
   "interaction.stateChanged",
   "companion.log",
+  "ai.status",
 ]);
 
 /** Ping/pong are bidirectional; everything else must match the direction table. */

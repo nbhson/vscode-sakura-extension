@@ -8,9 +8,11 @@ import {
   msg,
   parseMsg,
   portFilePath,
+  type AiSettings,
   type AnyMsg,
   type CharacterStateId,
   type EventType,
+  type McpServerCfg,
   type PayloadMap,
   type PortFile,
 } from "@codepet/shared";
@@ -42,6 +44,7 @@ export class CompanionManager {
   private retries = 0;
   private disposed = false;
   private lastState: CharacterStateId = "idle";
+  private lastAiStatus: { state: "thinking" | "idle" | "error"; note?: string } | null = null;
   private listeners = new Set<() => void>();
   private pingTimer: NodeJS.Timeout | undefined;
   private floorTimer: NodeJS.Timeout | undefined;
@@ -60,6 +63,10 @@ export class CompanionManager {
   }
   get state(): CharacterStateId {
     return this.lastState;
+  }
+  /** Trạng thái AI brain (M9) từ companion — cho status bar 🧠. */
+  get aiStatus(): { state: "thinking" | "idle" | "error"; note?: string } | null {
+    return this.lastAiStatus;
   }
 
   onStatus(cb: () => void): () => void {
@@ -316,6 +323,16 @@ export class CompanionManager {
   /** Push layout/appearance settings (band offset above the status bar etc). */
   pushSettings(): void {
     const cfg = vscode.workspace.getConfiguration("codePet");
+    const ai: AiSettings = {
+      enabled: cfg.get<boolean>("ai.enabled", false),
+      baseURL: cfg.get<string>("ai.baseURL", ""),
+      model: cfg.get<string>("ai.model", ""),
+      apiKey: cfg.get<string>("ai.apiKey", ""),
+      digestSeconds: Math.max(60, cfg.get<number>("ai.digestSeconds", 300)),
+      mcpServers: (cfg.get<McpServerCfg[]>("ai.mcpServers", []) ?? []).filter(
+        (s) => s && typeof s.name === "string" && s.name && (s.command || s.url),
+      ),
+    };
     this.send("command.settings", {
       bottomOffset: cfg.get<number>("overlayBottomOffset", 40) + 24, // user fine-tune + status bar height
       followFocus: cfg.get<boolean>("followVsCodeFocus", true),
@@ -329,6 +346,7 @@ export class CompanionManager {
       },
       reducedMotion: cfg.get<boolean>("reducedMotion", false),
       debug: cfg.get<boolean>("debugOverlay", false),
+      ai,
     });
   }
 
@@ -370,6 +388,10 @@ export class CompanionManager {
         break;
       case "status":
         this.lastState = m.payload.state;
+        break;
+      case "ai.status":
+        this.lastAiStatus = m.payload;
+        if (m.payload.state === "error") this.log(`AI brain error: ${m.payload.note ?? "?"}`);
         break;
       case "interaction.stateChanged":
         this.lastState = m.payload.to;

@@ -23,7 +23,9 @@
       { "command": "codePet.emote", "title": "CodePet: Send Emote…" },
       { "command": "codePet.say", "title": "CodePet: Say Something…" },
       { "command": "codePet.openCompanion", "title": "CodePet: Open Companion" },
-      { "command": "codePet.showLogs", "title": "CodePet: Show Logs" }
+      { "command": "codePet.showLogs", "title": "CodePet: Show Logs" },
+      { "command": "codePet.ai.toggle", "title": "CodePet: Toggle AI Brain" },
+      { "command": "codePet.ai.ask", "title": "CodePet: Ask Sakura (AI)…" }
     ],
     "configuration": {
       "title": "CodePet",
@@ -102,6 +104,49 @@
           "type": "boolean",
           "default": false,
           "markdownDescription": "Hiện HUD debug trên overlay (fps, state, toạ độ, con trỏ). Tương đương `?debug=1` khi dev."
+        },
+        "codePet.ai.enabled": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Bật **AI brain**: Sakura nói thoại động sinh từ LLM + đọc Jira/Bitbucket/Tempo qua MCP (read-only). Thoại pool có sẵn vẫn chạy song song."
+        },
+        "codePet.ai.baseURL": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Base URL của provider OpenAI-compatible, vd `https://…/compatible-mode/v1`."
+        },
+        "codePet.ai.model": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model chat — **phải hỗ trợ function calling** để dùng được MCP tools."
+        },
+        "codePet.ai.apiKey": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "API key (lưu plaintext trong settings.json theo thiết kế M9 — chỉ truyền qua WS localhost có token)."
+        },
+        "codePet.ai.digestSeconds": {
+          "type": "number",
+          "default": 300,
+          "minimum": 60,
+          "maximum": 3600,
+          "markdownDescription": "Chu kỳ gộp hoạt động (save/commit/build…) thành digest gửi LLM, tính bằng giây."
+        },
+        "codePet.ai.mcpServers": {
+          "type": "array",
+          "default": [],
+          "markdownDescription": "Danh sách MCP server (read-only). Mỗi phần tử: `{ \"name\": \"jira\", \"command\": \"mcp-atlassian\", \"args\": […], \"env\": {…} }` (stdio) hoặc `{ \"name\": \"bitbucket\", \"url\": \"https://…/mcp\" }` (streamable-http). Chỉ tool có `readOnlyHint=true` được expose cho LLM.",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string" },
+              "command": { "type": "string" },
+              "args": { "type": "array", "items": { "type": "string" } },
+              "env": { "type": "object" },
+              "url": { "type": "string" }
+            }
+          }
         }
       }
     }
