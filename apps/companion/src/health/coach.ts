@@ -34,6 +34,14 @@ export interface HealthCoachDeps {
   llm?: (cfg: LlmConfig, messages: ChatMessage[]) => Promise<string>;
   /** Inject cho test — mặc định Date.now. */
   now?: () => number;
+  /**
+   * Chốt chặn cuối cho lời gọi LLM (ms) — mặc định 25s (> timeout 20s của
+   * request). Lý do: `speaking` là cờ chống nói chồng; nếu LLM treo vĩnh viễn
+   * (đã từng xảy ra: gateway ngâm response, socket timeout không nổ) thì cờ
+   * kẹt → coach CHẾT HẲN. Deadline này đảm bảo generateLine luôn settle →
+   * luôn rơi được về pool tĩnh. Test rút ngắn qua dep này.
+   */
+  llmDeadlineMs?: number;
 }
 
 /** Chu kỳ kiểm tra các bộ đếm (ms) — trùng nhịp idle.tick của extension. */
@@ -46,6 +54,29 @@ export const LONG_AWAY_MS = 15 * 60_000;
 export const MIN_GAP_MS = 4 * 60_000;
 /** Câu nhắc sức khỏe hiển thị lâu hơn pool một chút. */
 export const HEALTH_SPEECH_MS = 6_500;
+/** Chốt chặn cuối cho một lời gọi LLM sinh thoại (ms) — xem `llmDeadlineMs`. */
+export const LLM_DEADLINE_MS = 25_000;
+
+/**
+ * Đảm bảo promise settle trong `ms`. Health là tính năng deterministic: thà
+ * dùng pool tĩnh còn hơn im lặng — và quan trọng hơn, cờ `speaking` phải được
+ * giải phóng kể cả khi transport LLM treo cứng (bug thật 2026-12-24).
+ */
+function withDeadline<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`LLM treo quá ${ms}ms`)), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e instanceof Error ? e : new Error(String(e)));
+      },
+    );
+  });
+}
 
 /** Pool tĩnh fallback (LLM thiếu/lỗi) — xoay vòng không lặp liền. */
 export const STATIC_LINES: Record<HealthKind, string[]> = {
@@ -58,7 +89,7 @@ export const STATIC_LINES: Record<HealthKind, string[]> = {
   stand: [
     "Bạn ngồi lâu rồi đó — đứng lên đi lại chút đi 🚶",
     "Dậy đi vài vòng nào, lưng và chân đang biểu tình kia 🧍",
-    "Ngồi lì một chỗ không tốt đâu — đứng dậyStretch tí nha 🌸",
+    "Ngồi lì một chỗ không tốt đâu — đứng dậy giãn gân tí nha 🌸",
     "Đi lấy nước hay dạo một vòng đi, chân cần vận động 👣",
   ],
   stretch: [
@@ -248,7 +279,12 @@ export class HealthCoach {
           },
           { role: "user", content: `Nhắc mình ${TOPICS[kind]} nào.` },
         ];
-        const text = sanitizeSpeech(await llm({ ...llmCfg, timeoutMs: 20_000 }, messages));
+        const text = sanitizeSpeech(
+          await withDeadline(
+            llm({ ...llmCfg, timeoutMs: 20_000 }, messages),
+            this.deps.llmDeadlineMs ?? LLM_DEADLINE_MS,
+          ),
+        );
         if (text && text.toUpperCase() !== "SKIP") return text;
       } catch (e) {
         this.deps.log(`health ${kind}: LLM lỗi (${(e as Error).message.slice(0, 80)}) → pool tĩnh`);

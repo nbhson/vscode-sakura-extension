@@ -30,6 +30,8 @@ interface Harness {
   logs: string[];
   llmCalls: ChatMessage[][];
   llmReply: (v: string | Error) => void;
+  /** LLM treo vĩnh viễn (không settle) — tái hiện bug gateway ngâm response. */
+  llmHang: () => void;
   advance: (ms: number) => void;
   /** Ngồi làm việc liên tục N phút (mỗi phút 1 user.activity — như thật). */
   sit: (minutes: number) => void;
@@ -41,6 +43,7 @@ function makeHarness(): Harness {
   const logs: string[] = [];
   const llmCalls: ChatMessage[][] = [];
   let reply: string | Error = "câu LLM";
+  let hang = false;
   let now = 10_000_000;
   let provider = false;
 
@@ -48,9 +51,11 @@ function makeHarness(): Harness {
     say: (text) => said.push(text),
     log: (l) => logs.push(l),
     now: () => now,
+    llmDeadlineMs: 40, // test không chờ 25s thật
     llmConfig: () => (provider ? { baseURL: "https://x/v1", model: "m", apiKey: "k" } : null),
     llm: async (_cfg, messages) => {
       llmCalls.push(messages);
+      if (hang) return new Promise<string>(() => {});
       if (reply instanceof Error) throw reply;
       return reply;
     },
@@ -61,7 +66,11 @@ function makeHarness(): Harness {
     said,
     logs,
     llmCalls,
-    llmReply: (v) => (reply = v),
+    llmReply: (v) => {
+      hang = false;
+      reply = v;
+    },
+    llmHang: () => (hang = true),
     advance: (ms_) => (now += ms_),
     sit: (minutes) => {
       for (let i = 0; i < minutes; i++) {
@@ -234,6 +243,25 @@ describe("HealthCoach — thoại LLM", () => {
     await h.coach.tickNow();
     expect(STATIC_LINES.water).toContain(h.said[0]);
     expect(h.logs.some((l) => l.includes("LLM lỗi"))).toBe(true);
+  });
+
+  it("REGRESSION: LLM treo vĩnh viễn → deadline cắt, fallback pool tĩnh, coach không chết", async () => {
+    // Bug thật 2026-12-24: gateway ngâm response → chatCompletion không settle
+    // → cờ `speaking` kẹt → MỌI tick sau im lặng, health coach chết hẳn.
+    const h = makeHarness();
+    h.withProvider();
+    h.llmHang();
+    h.coach.configure(H({ waterMinutes: 1, standMinutes: 0, stretchMinutes: 0, eyeMinutes: 0 }));
+    h.coach.onEvent(typing());
+    h.sit(2);
+    await h.coach.tickNow();
+    expect(STATIC_LINES.water).toContain(h.said[0]); // vẫn CÓ câu nhắc
+    expect(h.logs.some((l) => l.includes("LLM lỗi"))).toBe(true);
+    // LLM sống lại → tick sau chạy tiếp (chứng tỏ cờ speaking đã giải phóng)
+    h.llmReply("câu LLM muộn 🌸");
+    h.sit(6);
+    await h.coach.tickNow();
+    expect(h.said[1]).toBe("câu LLM muộn 🌸");
   });
 
   it("LLM trả SKIP/rỗng → fallback pool tĩnh", async () => {

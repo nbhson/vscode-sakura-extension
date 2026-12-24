@@ -71,23 +71,48 @@ function endpoint(cfg: LlmConfig): string {
 }
 
 /**
- * Transport mặc định: node:https/http — timeout cứng trên socket, destroy thẳng
- * khi quá hạn (không phụ thuộc AbortController của Electron fetch vốn có bug
- * treo vô hạn — xem comment đầu file).
+ * Transport mặc định: node:https/http.
+ *
+ * HAI lớp timeout (bài học probe thật 2026-12-24, companion packaged):
+ * 1. `timeout` option = socket IDLE timeout — chỉ bắt server im lặng hoàn toàn.
+ * 2. **Hard deadline** (`setTimeout` độc lập) — bắt cả server "nhỏ giọt" byte
+ *    giữ socket active (gateway gửi header sớm rồi ngâm body): probe thật cho
+ *    thấy vòng 2 POST treo >185s dù timeout 60s vì lớp (1) không bao giờ nổ.
+ *
+ * Mọi đường ra đều qua `done()` — promise LUÔN settle, không có nhánh nào để
+ * caller (agent / health coach) treo vĩnh viễn.
  */
 function nodePost(cfg: LlmConfig, body: unknown): Promise<ChatResponse> {
-  return new Promise((resolve, reject) => {
-    const timeoutMs = cfg.timeoutMs ?? 60_000;
-    let url: URL;
-    try {
-      url = new URL(endpoint(cfg));
-    } catch (e) {
-      reject(new LlmError(`baseURL hỏng: ${(e as Error).message}`));
-      return;
-    }
-    const payload = Buffer.from(JSON.stringify(body), "utf8");
-    const mod = url.protocol === "http:" ? nodeHttp : nodeHttps;
-    const req = mod.request(
+  const timeoutMs = cfg.timeoutMs ?? 60_000;
+  let url: URL;
+  try {
+    url = new URL(endpoint(cfg));
+  } catch (e) {
+    return Promise.reject(new LlmError(`baseURL hỏng: ${(e as Error).message}`));
+  }
+  const payload = Buffer.from(JSON.stringify(body), "utf8");
+  const mod = url.protocol === "http:" ? nodeHttp : nodeHttps;
+
+  return new Promise<ChatResponse>((resolve, reject) => {
+    let settled = false;
+    let hardTimer: NodeJS.Timeout | null = null;
+    let req: nodeHttp.ClientRequest | null = null;
+
+    const done = (val: ChatResponse | Error) => {
+      if (settled) return;
+      settled = true;
+      if (hardTimer) clearTimeout(hardTimer);
+      if (val instanceof Error) {
+        req?.destroy(); // giải phóng socket — retry mở connection mới
+        reject(val instanceof LlmError ? val : new LlmError(val.message));
+        return;
+      }
+      resolve(val);
+    };
+    const fail = (e: unknown) =>
+      done(e instanceof Error ? e : new LlmError(String(e)));
+
+    req = mod.request(
       url,
       {
         method: "POST",
@@ -101,24 +126,34 @@ function nodePost(cfg: LlmConfig, body: unknown): Promise<ChatResponse> {
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("error", reject);
+        res.on("error", fail);
+        // Kết thúc sớm (server/gateway cắt giữa chừng) mà body chưa đủ → lỗi.
+        res.on("close", () => {
+          if (!res.complete) fail(new LlmError("connection closed trước khi nhận đủ response"));
+        });
         res.on("end", () => {
           const text = Buffer.concat(chunks).toString("utf8");
           const code = res.statusCode ?? 0;
           if (code < 200 || code >= 300) {
-            reject(new LlmError(`HTTP ${code}: ${text.slice(0, 200)}`));
+            done(new LlmError(`HTTP ${code}: ${text.slice(0, 200)}`));
             return;
           }
           try {
-            resolve(JSON.parse(text) as ChatResponse);
+            done(JSON.parse(text) as ChatResponse);
           } catch (e) {
-            reject(new LlmError(`response không phải JSON: ${(e as Error).message}`));
+            done(new LlmError(`response không phải JSON: ${(e as Error).message}`));
           }
         });
       },
     );
-    req.on("timeout", () => req.destroy(new LlmError(`request timeout ${timeoutMs}ms`)));
-    req.on("error", (e) => reject(e instanceof LlmError ? e : new LlmError(e.message)));
+    // (2) Hard deadline tuyệt đối — không phụ thuộc hoạt động của socket.
+    hardTimer = setTimeout(
+      () => done(new LlmError(`request hard timeout ${timeoutMs}ms`)),
+      timeoutMs,
+    );
+    // (1) Socket idle timeout — cắt sớm hơn khi server im lặng hoàn toàn.
+    req.on("timeout", () => done(new LlmError(`socket idle timeout ${timeoutMs}ms`)));
+    req.on("error", fail);
     req.end(payload);
   });
 }

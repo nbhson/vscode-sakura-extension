@@ -67,8 +67,17 @@ Tất cả thay đổi đáng chú ý của CodePet. Format theo [Keep a Changel
   làm tắt AI brain — `configure(undefined)` = giữ nguyên, `null`/`enabled:false` mới là tắt.
 - 🧠 LLM transport mặc định chuyển từ Electron `fetch` sang **`node:https`**: fetch trong
   Electron main (Chromium network service) có request treo vô hạn và AbortController không
-  huỷ được (log thật: vòng 1 POST im lặng >235s dù timeout 60s); node:https + socket timeout
-  cắt cứng. Tests inject `fetchImpl` như cũ + 4 test node:http thật (kể cả server treo).
+  huỷ được (log thật: vòng 1 POST im lặng >235s dù timeout 60s).
+- 🧠 `nodePost` có **2 lớp timeout**: socket idle timeout + **hard deadline tuyệt đối**
+  (`setTimeout` độc lập). Probe companion packaged 2026-12-24: gateway gửi header sớm rồi
+  ngâm body, nhỏ giọt byte giữ socket "active" → vòng 2 POST treo >185s dù timeout 60s vì
+  lớp idle không bao giờ nổ; hard deadline cắt đúng hạn. Mọi nhánh đều qua một cổng settle
+  duy nhất → promise không còn đường treo. +2 test node:http thật (server nhỏ giọt, server
+  im lặng không header) — test nhỏ giọt FAIL với code cũ, PASS với code mới.
+- 💪 Health coach: cờ `speaking` (chống nói chồng) từng kẹt vĩnh viễn nếu LLM treo → coach
+  chết hẳn, không nhắc thêm câu nào. Nay lời gọi LLM bọc deadline 25s (`llmDeadlineMs`) →
+  luôn settle, luôn rơi được về pool tĩnh. +1 test regression.
+- 💪 Sửa thoại pool: "đứng dậyStretch tí nha" → "đứng dậy giãn gân tí nha".
 - 🧠 Tool loop: `MAX_TOOL_ROUNDS` 3→5; chạm trần thì thực thi nốt lô tool cuối rồi ép model
   trả lời bằng chữ (không còn lỗi "model returned empty content"); tool calls trong một vòng
   chạy **song song** (`Promise.all`) — câu hỏi nhiều repo nhanh hơn hàng chục lần; log tiến

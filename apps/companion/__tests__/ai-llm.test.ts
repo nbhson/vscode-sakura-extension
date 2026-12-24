@@ -99,6 +99,47 @@ describe("nodePost (transport mặc định, không fetch)", () => {
     await new Promise<void>((r) => srv.close(() => r()));
   }, 15_000);
 
+  it("REGRESSION: server nhỏ giọt byte giữ socket active → hard deadline vẫn cắt", async () => {
+    // Probe thật 2026-12-24 (companion packaged): vòng 2 POST treo >185s dù
+    // timeout 60s — gateway gửi header sớm rồi ngâm body, socket KHÔNG idle
+    // nên socket-timeout vô hiệu. Chỉ deadline tuyệt đối mới cứu được.
+    const srv = http.createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.write("{");
+      const iv = setInterval(() => {
+        try {
+          res.write(" ");
+        } catch {
+          /* client đã destroy socket */
+        }
+      }, 50);
+      res.on("error", () => {});
+      res.on("close", () => clearInterval(iv));
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    const port = (srv.address() as AddressInfo).port;
+    const t0 = Date.now();
+    await expect(
+      chatCompletion({ baseURL: `http://127.0.0.1:${port}/v1`, model: "m", apiKey: "k", timeoutMs: 400 }, HI),
+    ).rejects.toThrow(/hard timeout/);
+    expect(Date.now() - t0).toBeLessThan(5_000);
+    await new Promise<void>((r) => srv.close(() => r()));
+  }, 15_000);
+
+  it("server nhận request rồi im lặng (không header) → cắt đúng hạn, promise luôn settle", async () => {
+    const srv = http.createServer(() => {
+      /* không phản hồi — giữ connection mở */
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    const port = (srv.address() as AddressInfo).port;
+    const t0 = Date.now();
+    await expect(
+      chatCompletion({ baseURL: `http://127.0.0.1:${port}/v1`, model: "m", apiKey: "k", timeoutMs: 300 }, HI),
+    ).rejects.toThrow(LlmError);
+    expect(Date.now() - t0).toBeLessThan(5_000);
+    await new Promise<void>((r) => srv.close(() => r()));
+  }, 15_000);
+
   it("baseURL không phải URL → LlmError rõ ràng", async () => {
     await expect(
       chatCompletion({ baseURL: "không-phải-url", model: "m", apiKey: "k" }, HI),
