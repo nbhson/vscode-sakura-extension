@@ -39,6 +39,8 @@ export interface LlmConfig {
   timeoutMs?: number;
   /** Inject cho test; mặc định dùng fetch global (Electron main có sẵn). */
   fetchImpl?: typeof fetch;
+  /** Log tiến trình từng vòng (agent nối vào Output channel) — optional. */
+  log?: (line: string) => void;
 }
 
 export class LlmError extends Error {}
@@ -91,6 +93,31 @@ export async function chatCompletion(
   const f = cfg.fetchImpl ?? fetch;
   if (typeof f !== "function") throw new LlmError("no fetch available");
   const history: ChatMessage[] = [...messages];
+  const log = cfg.log ?? (() => {});
+  const t0 = Date.now();
+  const el = () => ((Date.now() - t0) / 1000).toFixed(1);
+
+  /** Thực thi một lô tool calls song song, trả text results (cap 4k/call). */
+  const runCalls = async (calls: ToolCall[]): Promise<string[]> => {
+    const tCall = Date.now();
+    const outs = await Promise.all(
+      calls.map(async (c) => {
+        try {
+          return await onTool!(c.function.name, c.function.arguments);
+        } catch (e) {
+          return `ERROR: ${(e as Error).message}`;
+        }
+      }),
+    );
+    log(
+      `[ai-llm] +${el()}s: ${calls.length} tool (${calls
+        .map((c) => c.function.name.replace(/^mcp__[^_]+__/, ""))
+        .join(", ")
+        .slice(0, 150)}) xong trong ${((Date.now() - tCall) / 1000).toFixed(1)}s`,
+    );
+    // Chặn result khổng lồ tràn context — 4k ký tự là đủ cho thoại ngắn.
+    return outs.map((o) => o.slice(0, 4_000));
+  };
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const withTools = round < MAX_TOOL_ROUNDS;
@@ -99,18 +126,26 @@ export async function chatCompletion(
       body["tools"] = tools;
       body["tool_choice"] = "auto";
     }
+    log(
+      `[ai-llm] +${el()}s: vòng ${round}/${MAX_TOOL_ROUNDS} POST (history ${Math.round(
+        JSON.stringify(history).length / 1024,
+      )}KB${withTools && tools?.length ? `, ${tools.length} tools` : ""})`,
+    );
 
     let resp: ChatResponse;
+    const tPost = Date.now();
     try {
       resp = await post(cfg, body, f);
     } catch (e) {
       // 1 retry duy nhất cho network/5xx — provider thỉnh thoảng hiccup.
+      log(`[ai-llm] +${el()}s: POST lỗi (${(e as Error).message.slice(0, 80)}) → retry`);
       try {
         resp = await post(cfg, body, f);
       } catch {
         throw e;
       }
     }
+    log(`[ai-llm] +${el()}s: POST xong trong ${((Date.now() - tPost) / 1000).toFixed(1)}s`);
     if (resp.error?.message) throw new LlmError(resp.error.message);
 
     const m = resp.choices?.[0]?.message;
@@ -121,37 +156,20 @@ export async function chatCompletion(
       history.push({ role: "assistant", content: m.content ?? "", tool_calls: calls });
       // Song song trong một vòng: model hay gọi get_pull_requests cho ~20 repo
       // một lúc — chạy tuần tự sẽ mất vài phút (probe thật: >140s chưa xong).
-      const outs = await Promise.all(
-        calls.map(async (c) => {
-          try {
-            return await onTool(c.function.name, c.function.arguments);
-          } catch (e) {
-            return `ERROR: ${(e as Error).message}`;
-          }
-        }),
-      );
+      const outs = await runCalls(calls);
       outs.forEach((out, i) =>
-        // Chặn result khổng lồ tràn context — 4k ký tự là đủ cho thoại ngắn.
-        history.push({ role: "tool", tool_call_id: calls[i]!.id, content: out.slice(0, 4_000) }),
+        history.push({ role: "tool", tool_call_id: calls[i]!.id, content: out }),
       );
       continue;
     }
 
     // Chạm trần vòng tool mà model VẪN muốn gọi tiếp: thực thi nốt lô cuối rồi
-    // ép trả lời bằng chữ (POST không tools) — thay vì ném "empty content".
+    // ép trả lời bằng chữ (POST không kèm tools) — thay vì ném "empty content".
     if (calls.length > 0 && onTool && !withTools) {
       history.push({ role: "assistant", content: m.content ?? "", tool_calls: calls });
-      const outs = await Promise.all(
-        calls.map(async (c) => {
-          try {
-            return await onTool(c.function.name, c.function.arguments);
-          } catch (e) {
-            return `ERROR: ${(e as Error).message}`;
-          }
-        }),
-      );
+      const outs = await runCalls(calls);
       outs.forEach((out, i) =>
-        history.push({ role: "tool", tool_call_id: calls[i]!.id, content: out.slice(0, 4_000) }),
+        history.push({ role: "tool", tool_call_id: calls[i]!.id, content: out }),
       );
       history.push({
         role: "user",

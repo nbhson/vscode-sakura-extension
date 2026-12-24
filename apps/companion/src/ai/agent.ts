@@ -182,6 +182,7 @@ export class AiAgent {
       baseURL: this.cfg.baseURL,
       model: this.cfg.model,
       apiKey: this.cfg.apiKey,
+      log: (l) => this.deps.log(l),
     };
     const digest = this.renderDigest();
     const tools = this.hub ? toToolDefs(this.hub.tools()) : undefined;

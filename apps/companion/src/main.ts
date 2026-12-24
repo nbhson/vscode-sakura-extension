@@ -172,7 +172,12 @@ if (!gotTheLock) {
       say: (text, ms_) =>
         win?.webContents.send("cp:msg", msg("command.speech", "companion", { text, ms: ms_ })),
       status: (state, note) => server?.broadcast(msg("ai.status", "companion", { state, note })),
-      log: (line) => console.log(`[ai] ${line}`),
+      log: (line) => {
+        console.log(`[ai] ${line}`);
+        // Bản packaged không ai đọc stdout → đẩy về Output channel "CodePet"
+        // của extension qua companion.log (protocol có sẵn, direction c→e).
+        server?.broadcast(msg("companion.log", "companion", { level: "info", msg: line }));
+      },
       characterName: () => characterName,
     });
 
