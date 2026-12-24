@@ -57,6 +57,9 @@ export class AiAgent {
   private hub: McpHubLike | null = null;
   private buffer: { ts: number; line: string }[] = [];
   private digestTimer: NodeJS.Timeout | null = null;
+  private digestMs = 300_000;
+  /** Mốc digest gần nhất — để tick cơ hội theo event (xem onEvent). */
+  private lastDigestAt = 0;
   private lastAutoRun = 0;
   private running = false;
 
@@ -94,8 +97,12 @@ export class AiAgent {
 
     this.deps.log(`AI brain: bật (${next.model} @ ${next.baseURL})`);
     const secs = Math.max(60, Math.round(next.digestSeconds || 300));
-    this.digestTimer = setInterval(() => void this.digestNow(), secs * 1_000);
-    this.digestTimer.unref?.();
+    this.digestMs = secs * 1_000;
+    this.lastDigestAt = this.now();
+    // KHÔNG `.unref()`: timer unref trong Electron main từng bị nghi không nổ
+    // đúng nhịp (2026-12-24 — probe 300s không thấy digest/health tick nào).
+    // dispose() clear khi before-quit nên không ảnh hưởng vòng đời app.
+    this.digestTimer = setInterval(() => void this.digestNow(), this.digestMs);
 
     if (next.mcpServers.length > 0) {
       const factory = this.deps.hubFactory ?? ((c, log) => new McpHub(c, { log }));
@@ -121,6 +128,11 @@ export class AiAgent {
     const milestone =
       m.type === "git.committed" || (m.type === "build.result" && !m.payload.ok);
     if (milestone) void this.run("milestone");
+
+    // Digest cơ hội theo event thật: event đến liên tục khi user làm việc nên
+    // đủ để tự đánh nhịp; setInterval chỉ là lưới an toàn lúc vắng event.
+    // (run() đã có guard `running` + cooldown 45s nên không thể spam.)
+    if (this.now() - this.lastDigestAt >= this.digestMs) void this.digestNow();
   }
 
   private eventLine(m: AnyMsg): string | null {
@@ -153,8 +165,9 @@ export class AiAgent {
 
   // ── các lối vào LLM ─────────────────────────────────────────────────────
 
-  /** Digest định kỳ (timer gọi) — public để test trigger tay. */
+  /** Digest định kỳ (timer + tick cơ hội theo event gọi) — public để test trigger tay. */
   async digestNow(): Promise<void> {
+    this.lastDigestAt = this.now();
     await this.run("digest");
   }
 

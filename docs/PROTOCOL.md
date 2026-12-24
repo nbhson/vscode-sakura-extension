@@ -89,7 +89,8 @@ Companion chạy `HealthCoach` (main process) — nhắc nhở sức khỏe dete
 
 - `command.settings.health` (`HealthSettings`): `{ enabled, waterMinutes (45), standMinutes (60), stretchMinutes (30), eyeMinutes (20) }` — phút giữa các lần nhắc; `0` = tắt loại đó.
 - Hiện diện suy từ `user.activity` / `editor.saved` / `editor.active` / `terminal.run` (đang ngồi) và `idle.tick {seconds}` (suy ra mốc hoạt động thật = now − seconds). Rời bàn >5 phút → im lặng; vắng >15 phút → reset bộ đếm + mạch ngồi (quay lại không bị nhắc dồn).
-- Tick 30s: tối đa 1 câu/lần, hai câu bất kỳ cách ≥4 phút, ưu tiên `stand` (ngồi liên tục quá `standMinutes`) > `water` > `stretch` > `eye`. Nhắc `stand` xong reset mạch ngồi.
+- Tick 30s: tối đa 1 câu/lần, hai câu bất kỳ cách ≥4 phút, ưu tiên `stand` (ngồi liên tục quá `standMinutes`) > `water` > `stretch` > `eye`. Nhắc `stand` xong reset mạch ngồi. **Event thật tự đánh nhịp**: mỗi `onEvent` mà ≥30s chưa tick thì tick luôn (tick cơ hội) — `setInterval` (không `unref`) chỉ là lưới an toàn, vì timer unref trong Electron main bị nghi không nổ đúng nhịp.
+- Mỗi tick CHƯA nhắc đều log lý do về Output channel qua `companion.log` (`health: chưa tới hạn (ngồi 12/60p; nước 33p, …)` / `rời bàn 420s → im lặng` / `đợi giãn cách chống dồn dập (còn 180s)` / `vắng 20p → reset bộ đếm`): 3 tick đầu sau mỗi lần đổi settings, rồi tối đa 1 lần/5 phút.
 - Thoại: LLM sinh (mượn provider `codePet.ai.*` kể cả khi `ai.enabled=false`; prompt kèm giờ + số phút ngồi liên tục; timeout 20s, chốt chặn deadline 25s để cờ `speaking` không bao giờ kẹt) → lỗi/thiếu/SKIP thì fallback pool tĩnh 4 câu/loại xoay vòng. Câu nhắc đi qua `command.speech` như thoại AI (queue max 3).
 - `configure(undefined)` = payload bán phần → giữ nguyên (semantics giống `ai`, regression M9).
 

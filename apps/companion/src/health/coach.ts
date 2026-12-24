@@ -54,6 +54,8 @@ export const LONG_AWAY_MS = 15 * 60_000;
 export const MIN_GAP_MS = 4 * 60_000;
 /** Câu nhắc sức khỏe hiển thị lâu hơn pool một chút. */
 export const HEALTH_SPEECH_MS = 6_500;
+/** Log chẩn đoán "vì sao chưa nhắc" tối đa 1 lần / khoảng này (chống ồn). */
+export const DIAG_GAP_MS = 5 * 60_000;
 /** Chốt chặn cuối cho một lời gọi LLM sinh thoại (ms) — xem `llmDeadlineMs`. */
 export const LLM_DEADLINE_MS = 25_000;
 
@@ -135,6 +137,11 @@ export class HealthCoach {
   };
   private lastAnyFire = 0;
   private speaking = false;
+  /** Mốc tick gần nhất — tick cơ hội theo event so với mốc này. */
+  private lastTickAt = 0;
+  /** Số tick kể từ lần configure cuối (3 tick đầu log chẩn đoán không giới hạn). */
+  private tickCount = 0;
+  private lastDiag = 0;
 
   constructor(deps: HealthCoachDeps) {
     this.deps = deps;
@@ -163,8 +170,12 @@ export class HealthCoach {
     this.deps.log(
       `health: bật (nước ${next.waterMinutes}p, đứng ${next.standMinutes}p, vươn vai ${next.stretchMinutes}p, mắt ${next.eyeMinutes}p)`,
     );
+    this.tickCount = 0;
+    this.lastTickAt = this.now();
+    // KHÔNG `.unref()`: nghi vấn thật 2026-12-24 — timer unref trong Electron
+    // main không nổ đúng nhịp (probe 300s không một tick nào). dispose() clear
+    // khi before-quit nên bỏ unref không ảnh hưởng vòng đời app.
     this.timer = setInterval(() => void this.tickNow(), TICK_MS);
-    this.timer.unref?.();
   }
 
   // ── nạp event từ WS ─────────────────────────────────────────────────────
@@ -186,6 +197,10 @@ export class HealthCoach {
       default:
         break;
     }
+    // Tick CƠ HỘI theo event thật: user.activity đến ~1 lần/giây khi đang gõ nên
+    // đủ để tự đánh nhịp; setInterval chỉ là lưới an toàn lúc vắng event. Đây là
+    // lớp phòng thủ chính cho nghi vấn "timer unref không nổ trong Electron main".
+    if (now - this.lastTickAt >= TICK_MS) void this.tickNow();
   }
 
   private markActive(ts: number): void {
@@ -202,12 +217,21 @@ export class HealthCoach {
 
   // ── vòng kiểm tra (30s/lần) ─────────────────────────────────────────────
 
-  /** Public để test trigger tay; timer nội bộ cũng gọi hàm này. */
+  /**
+   * Một vòng kiểm tra. Public để test trigger tay; timer nội bộ + tick cơ hội
+   * theo event (onEvent) đều gọi hàm này.
+   *
+   * `speaking` được set ĐỒNG BỘ trước `await` đầu tiên nên không thể nói chồng
+   * — không cần guard re-entrancy riêng.
+   */
   async tickNow(): Promise<void> {
     const cfg = this.cfg;
     if (!cfg || this.speaking) return;
     const now = this.now();
-    if (this.lastActivity === 0) return; // chưa thấy user từ khi bật → không đoán mò
+    this.lastTickAt = now;
+    this.tickCount += 1;
+    // Chưa thấy user từ khi bật → không đoán mò.
+    if (this.lastActivity === 0) return this.diag("chưa thấy hoạt động nào — không đoán mò", now);
 
     const awayMs = now - this.lastActivity;
     if (awayMs > AWAY_MS) {
@@ -217,11 +241,16 @@ export class HealthCoach {
         for (const k of Object.keys(this.fired) as HealthKind[]) this.fired[k].last = 0;
         this.lastAnyFire = 0;
         this.sittingSince = 0;
+        return this.diag(`vắng ${Math.round(awayMs / 60_000)}p → reset bộ đếm`, now);
       }
-      return; // đang rời bàn — im lặng
+      return this.diag(`rời bàn ${Math.round(awayMs / 1000)}s → im lặng`, now); // đang rời bàn
     }
     if (this.sittingSince === 0) this.sittingSince = this.lastActivity;
-    if (now - this.lastAnyFire < MIN_GAP_MS) return;
+
+    const gapLeft = MIN_GAP_MS - (now - this.lastAnyFire);
+    if (gapLeft > 0) {
+      return this.diag(`đợi giãn cách chống dồn dập (còn ${Math.ceil(gapLeft / 1000)}s)`, now);
+    }
 
     const sittingMs = now - this.sittingSince;
     const due = (k: HealthKind, minutes: number): boolean =>
@@ -233,7 +262,7 @@ export class HealthCoach {
     else if (due("water", cfg.waterMinutes)) kind = "water";
     else if (due("stretch", cfg.stretchMinutes)) kind = "stretch";
     else if (due("eye", cfg.eyeMinutes)) kind = "eye";
-    if (!kind) return;
+    if (!kind) return this.diag(this.dueSummary(cfg, now, sittingMs), now);
 
     this.fired[kind].last = now;
     this.lastAnyFire = now;
@@ -247,6 +276,31 @@ export class HealthCoach {
     } finally {
       this.speaking = false;
     }
+  }
+
+  /** Còn bao lâu từng loại đến hạn — nội dung log chẩn đoán. */
+  private dueSummary(cfg: HealthSettings, now: number, sittingMs: number): string {
+    const left = (k: HealthKind, minutes: number): string =>
+      minutes <= 0
+        ? "tắt"
+        : `${Math.max(0, Math.ceil((minutes * 60_000 - (now - this.fired[k].last)) / 60_000))}p`;
+    return (
+      `chưa tới hạn (ngồi ${Math.round(sittingMs / 60_000)}/` +
+      `${cfg.standMinutes > 0 ? `${cfg.standMinutes}p` : "tắt"}; ` +
+      `nước ${left("water", cfg.waterMinutes)}, vươn vai ${left("stretch", cfg.stretchMinutes)}, ` +
+      `mắt ${left("eye", cfg.eyeMinutes)})`
+    );
+  }
+
+  /**
+   * Log lý do CHƯA nhắc — quan sát được từ Output channel "CodePet". 3 tick đầu
+   * sau mỗi lần configure thì log thoải mái (debug nhanh), sau đó tối đa
+   * 1 lần / DIAG_GAP_MS để không ồn.
+   */
+  private diag(reason: string, now: number): void {
+    if (this.tickCount > 3 && now - this.lastDiag < DIAG_GAP_MS) return;
+    this.lastDiag = now;
+    this.deps.log(`health: ${reason}`);
   }
 
   // ── sinh câu nhắc ────────────────────────────────────────────────────────

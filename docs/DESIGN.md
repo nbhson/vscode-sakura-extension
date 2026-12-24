@@ -163,7 +163,15 @@ LLM thiếu/lỗi thì fallback pool tĩnh tiếng Việt.
 - **Hiện diện**: suy từ `user.activity`/`editor.*`/`terminal.run` + `idle.tick {seconds}`.
   Rời bàn >5 phút → im lặng (không nhắc người vắng mặt); vắng >15 phút → reset bộ đếm và
   mạch ngồi (coi như đã nghỉ ngơi, quay lại không bị "mắng" dồn dập).
-- **Chống dồn dập**: tick 30s, tối đa 1 câu/lần, hai câu nhắc bất kỳ cách ≥4 phút; ưu tiên
+- **Nhịp tick**: 30s — nhưng **event thật tự đánh nhịp** (`user.activity` ~1 lần/giây khi đang
+  gõ ⇒ tick cơ hội mỗi ≥30s), `setInterval` chỉ là lưới an toàn lúc vắng event. Lý do: timer
+  `unref()` trong Electron main bị nghi không nổ đúng nhịp (probe 300s không một tick); cả
+  health coach lẫn digest của AI brain đều bỏ `unref` + có đường tick cơ hội theo event.
+- **Chống dồn dập**: tối đa 1 câu/lần, hai câu nhắc bất kỳ cách ≥4 phút; ưu tiên
   đứng lên > nước > vươn vai > mắt; nhắc đứng xong reset mạch ngồi.
+- **Quan sát được**: mỗi tick chưa nhắc đều log lý do về Output channel "CodePet"
+  (`health: chưa tới hạn (ngồi 12/60p; nước 33p, vươn vai 8p, mắt tắt)`, `rời bàn 420s → im lặng`,
+  `đợi giãn cách chống dồn dập…`) — 3 tick đầu sau mỗi lần đổi settings thì log ngay, sau đó
+  tối đa 1 lần/5 phút cho đỡ ồn.
 - **Etiquette (§6)**: câu nhắc đi qua speech queue (max 3) như mọi thoại khác — không dialog,
   không notification, không chặn thao tác; giọng quan tâm tinh nghịch, không dạy đời.
