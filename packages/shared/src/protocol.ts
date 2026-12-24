@@ -34,6 +34,10 @@ export interface McpServerCfg {
   env?: Record<string, string>;
   /** streamable-http transport (thắng command nếu có cả hai). */
   url?: string;
+  /** Chặn thêm tool theo tên (substring, không phân biệt hoa/thường). */
+  denyTools?: string[];
+  /** Ép cho phép tool dù trúng heuristic chặn write (server gắn nhãn sai). */
+  allowTools?: string[];
 }
 
 /** Cấu hình AI brain đẩy qua `command.settings.ai` (M9). */

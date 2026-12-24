@@ -135,7 +135,7 @@
         "codePet.ai.mcpServers": {
           "type": "array",
           "default": [],
-          "markdownDescription": "Danh sách MCP server (read-only). Mỗi phần tử: `{ \"name\": \"jira\", \"command\": \"mcp-atlassian\", \"args\": […], \"env\": {…} }` (stdio) hoặc `{ \"name\": \"bitbucket\", \"url\": \"https://…/mcp\" }` (streamable-http). Chỉ tool có `readOnlyHint=true` được expose cho LLM.",
+          "markdownDescription": "Danh sách MCP server. Mỗi phần tử: `{ \"name\": \"jira\", \"command\": \"mcp-atlassian\", \"args\": […], \"env\": {…} }` (stdio) hoặc `{ \"name\": \"bitbucket\", \"url\": \"https://…/mcp\" }` (streamable-http). **Read-only vĩnh viễn**: tool có `readOnlyHint=true` luôn mở, `=false` luôn chặn, không hint thì chặn theo động từ ghi trong tên (create/update/delete/merge/comment/transition…); override bằng `denyTools` / `allowTools` (mảng substring tên tool).",
           "items": {
             "type": "object",
             "required": ["name"],
@@ -144,7 +144,9 @@
               "command": { "type": "string" },
               "args": { "type": "array", "items": { "type": "string" } },
               "env": { "type": "object" },
-              "url": { "type": "string" }
+              "url": { "type": "string" },
+              "denyTools": { "type": "array", "items": { "type": "string" } },
+              "allowTools": { "type": "array", "items": { "type": "string" } }
             }
           }
         }

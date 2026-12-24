@@ -11,6 +11,7 @@ import {
   namespaced,
   parseHttpResponse,
   toToolDefs,
+  toolAllowed,
   type McpTransport,
 } from "../src/ai/mcp-client";
 
@@ -43,7 +44,8 @@ const TOOLS_LIST = {
     { name: "get_issue", description: "lấy issue Jira", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
     { name: "list_pullrequests", description: "liệt kê PR", annotations: { readOnlyHint: true } },
     { name: "transition_issue", description: "chuyển trạng thái", annotations: { readOnlyHint: false } },
-    { name: "delete_repo", description: "không rõ hint" }, // thiếu annotations → CHẶN
+    { name: "delete_repo", description: "không hint, tên write → heuristic chặn" },
+    { name: "search_stuff", description: "không hint, tên read → heuristic cho qua" },
   ],
 };
 
@@ -53,10 +55,29 @@ describe("helpers thuần", () => {
     expect(namespaced("tempo worklog", "log/time")).toBe("mcp__tempo_worklog__log_time");
   });
 
-  it("isReadOnlyTool: chỉ readOnlyHint === true; thiếu annotation = chặn", () => {
-    expect(isReadOnlyTool({ annotations: { readOnlyHint: true } })).toBe(true);
-    expect(isReadOnlyTool({ annotations: { readOnlyHint: false } })).toBe(false);
-    expect(isReadOnlyTool({})).toBe(false);
+  it("isReadOnlyTool: hint thắng; không hint → heuristic động từ ghi trong tên", () => {
+    expect(isReadOnlyTool({ name: "x", annotations: { readOnlyHint: true } })).toBe(true);
+    expect(isReadOnlyTool({ name: "get_issue", annotations: { readOnlyHint: false } })).toBe(false);
+    // server nội bộ (tempo/bitbucket) KHÔNG gắn hint → heuristic:
+    expect(isReadOnlyTool({ name: "tempo_get_worklogs" })).toBe(true);
+    expect(isReadOnlyTool({ name: "tempo_preview_worklog" })).toBe(true);
+    expect(isReadOnlyTool({ name: "jira_search_issues" })).toBe(true);
+    expect(isReadOnlyTool({ name: "get_settings" })).toBe(true); // "set" ≠ "set_"
+    expect(isReadOnlyTool({ name: "tempo_create_worklog" })).toBe(false);
+    expect(isReadOnlyTool({ name: "tempo_update_worklog" })).toBe(false);
+    expect(isReadOnlyTool({ name: "delete_repo" })).toBe(false);
+    expect(isReadOnlyTool({ name: "merge_pull_request" })).toBe(false);
+    expect(isReadOnlyTool({ name: "comment_on_pr" })).toBe(false);
+  });
+
+  it("toolAllowed: denyTools thắng allowTools thắng heuristic", () => {
+    const t = { name: "tempo_get_worklogs" };
+    expect(toolAllowed(t, {})).toBe(true);
+    expect(toolAllowed(t, { denyTools: ["worklog"] })).toBe(false);
+    expect(toolAllowed({ name: "tempo_create_worklog" }, { allowTools: ["create_worklog"] })).toBe(true);
+    expect(
+      toolAllowed({ name: "tempo_create_worklog" }, { allowTools: ["create"], denyTools: ["create"] }),
+    ).toBe(false);
   });
 
   it("toToolDefs: map đúng tên namespace + description gắn nhãn server", () => {
@@ -115,12 +136,15 @@ describe("McpHub", () => {
     expect(tools.map((t) => `${t.server}/${t.name}`).sort()).toEqual([
       "bb/get_issue",
       "bb/list_pullrequests",
+      "bb/search_stuff",
       "jira/get_issue",
       "jira/list_pullrequests",
+      "jira/search_stuff",
     ]);
-    // tool write + tool thiếu annotation bị loại
+    // tool write (hint false + heuristic) bị loại; tool read không hint được qua
     expect(tools.some((t) => t.name === "transition_issue")).toBe(false);
     expect(tools.some((t) => t.name === "delete_repo")).toBe(false);
+    expect(tools.some((t) => t.name === "search_stuff")).toBe(true);
 
     await hub.dispose();
     expect(transports.every((t) => t.closed)).toBe(true);
@@ -167,6 +191,6 @@ describe("McpHub", () => {
     await hub.connect();
     expect(logs.join("\n")).toContain("jira connect failed: spawn ENOENT");
     expect(hub.tools().every((t) => t.server === "bb")).toBe(true);
-    expect(hub.tools().length).toBe(2);
+    expect(hub.tools().length).toBe(3);
   });
 });

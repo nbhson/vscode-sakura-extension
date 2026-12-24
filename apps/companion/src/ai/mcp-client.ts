@@ -59,9 +59,35 @@ export function toToolDefs(infos: McpToolInfo[]): ToolDef[] {
   }));
 }
 
-/** Chỉ tool có readOnlyHint === true được đi qua (mặc định an toàn: không rõ = chặn). */
-export function isReadOnlyTool(tool: { annotations?: { readOnlyHint?: boolean } }): boolean {
-  return tool.annotations?.readOnlyHint === true;
+/**
+ * Read-only gate (M9, user chốt KHÔNG quyền ghi):
+ * 1. Server có gắn `annotations.readOnlyHint` (chuẩn MCP) → theo hint.
+ * 2. Server KHÔNG gắn hint (thực tế: tempo/bitbucket nội bộ đều vậy) → heuristic
+ *    động từ write trong tên tool; đọc (get/list/search/preview/validate/summary…) cho qua.
+ * 3. Override thủ công per-server: denyTools chặn thêm, allowTools ép mở.
+ */
+const WRITE_VERB =
+  /(create|update|upsert|delete|remove|insert|merge|approve|unapprove|decline|comment|assign|transition|fork|watch|unwatch|vote|upload|publish|push|commit|edit|modify|rename|move_|close|reopen|resolve|label|link|attach|set_|add_)/i;
+
+export function isReadOnlyTool(tool: {
+  name: string;
+  annotations?: { readOnlyHint?: boolean };
+}): boolean {
+  const hint = tool.annotations?.readOnlyHint;
+  if (hint === true) return true;
+  if (hint === false) return false;
+  return !WRITE_VERB.test(tool.name);
+}
+
+/** Gate cuối kèm override per-server (deny thắng allow). */
+export function toolAllowed(
+  tool: { name: string; annotations?: { readOnlyHint?: boolean } },
+  cfg: { denyTools?: string[]; allowTools?: string[] },
+): boolean {
+  const name = tool.name.toLowerCase();
+  if ((cfg.denyTools ?? []).some((d) => name.includes(d.toLowerCase()))) return false;
+  if ((cfg.allowTools ?? []).some((a) => name.includes(a.toLowerCase()))) return true;
+  return isReadOnlyTool(tool);
 }
 
 interface RpcTool {
@@ -308,7 +334,7 @@ export class McpHub implements McpHubLike {
       t.notify("notifications/initialized", {});
       const res = (await t.request("tools/list", {})) as { tools?: RpcTool[] };
       const all = res?.tools ?? [];
-      entry.tools = all.filter(isReadOnlyTool).map((raw) => ({
+      entry.tools = all.filter((raw) => toolAllowed(raw, entry.cfg)).map((raw) => ({
         server: entry.cfg.name,
         name: raw.name,
         description: raw.description,
