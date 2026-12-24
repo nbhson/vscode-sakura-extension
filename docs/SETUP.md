@@ -87,6 +87,8 @@ cd apps/vscode-extension && npx @vscode/vsce package --no-dependencies --allow-m
   cửa sổ VS Code (Windows đang dùng sàn cố định bottom + status bar + fine-tune).
 - `codePet.followVsCodeFocus=true` (mặc định) → pet **chỉ hiện khi VS Code focused**, ẩn sau 1.5s khi sang app khác
 - Đóng VS Code → `deactivate` → `companion.quit` → app tắt theo. Không còn tiến trình nền.
+  Nếu VS Code bị kill đột ngột làm rớt frame `companion.quit`, **orphan guard** phía app tự
+  thoát sau 120s không có client xác thực nào (ARCHITECTURE.md §6).
 - Muốn pet desktop thuần (luôn hiện): tắt `followVsCodeFocus`.
 
 > App build local chưa ký/notarize → chạy OK vì không bị Gatekeeper quarantine (tự copy, không tải về). Phát hành public cần M8 (notarytool).

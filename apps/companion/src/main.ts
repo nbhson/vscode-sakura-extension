@@ -31,6 +31,38 @@ let lastVscodeBounds: { x: number; y: number; width: number; height: number } | 
 let lastStatusBarTopY: number | null = null;
 /** Tên nhân vật (command.settings.name) — dùng cho AI persona. */
 let characterName = "Sakura";
+/** Orphan guard (xem startOrphanGuard) — không unref, clear ở before-quit. */
+let orphanTimer: NodeJS.Timeout | null = null;
+
+/**
+ * Orphan guard — bug thật 2026-12-24: user tắt VS Code nhưng pet vẫn đứng trên
+ * màn hình. Companion được spawn `detached` (sống qua reload window), đường báo
+ * tử duy nhất là frame `companion.quit` lúc extension dispose — nếu extension
+ * host bị kill đột ngột (tắt nhanh/crash) frame đó rớt ⇒ companion mồ côi sống mãi.
+ *
+ * Lưới an toàn: bản packaged LUÔN do extension spawn (manual launch bị chặn bởi
+ * single-instance lock hoặc là chủ đích demo ⇒ có CODEPET_STANDALONE=1 để tắt
+ * guard). Nếu ORPHAN_GRACE_MS liên tục không có client xác thực nào ⇒ tự thoát.
+ * grace 120s ≫ nhịp reconnect của extension (retry ≤15s) nên reload window hay
+ * mất kết nối thoáng qua không kích hoạt.
+ */
+const ORPHAN_GRACE_MS = 120_000;
+const ORPHAN_CHECK_MS = 30_000;
+function startOrphanGuard(): void {
+  if (!app.isPackaged || process.env.CODEPET_STANDALONE === "1") return;
+  const serverStartedAt = Date.now();
+  orphanTimer = setInterval(() => {
+    // max(startedAt, lastAuthedAt): companion spawn lên mà extension CHƯA BAO GIỜ
+    // kết nối được (extension host chết giữa chừng) cũng là mồ côi → thoát luôn.
+    const last = Math.max(serverStartedAt, server?.lastAuthedAt() ?? 0);
+    if (Date.now() - last > ORPHAN_GRACE_MS) {
+      console.log(
+        `codepet companion: ${Math.round((Date.now() - last) / 1000)}s without extension client — orphan guard, quitting`,
+      );
+      app.quit();
+    }
+  }, ORPHAN_CHECK_MS);
+}
 
 /** workArea của display CHỨA VS Code (không phải màn hình chính) — sàn phải tính từ đây. */
 function overlayWorkArea(): Electron.Rectangle {
@@ -169,6 +201,7 @@ if (!gotTheLock) {
       version: app.getVersion(),
     });
     console.log(`codepet companion: ws://127.0.0.1:${server.port}`);
+    startOrphanGuard();
 
     // AI brain (M9): thoại động sinh từ LLM + MCP read-only. KHÔNG thay speech
     // pool của engine — câu AI đi qua command.speech, engine nối vào queue (max 3).
@@ -293,6 +326,8 @@ if (!gotTheLock) {
   app.on("window-all-closed", () => app.quit());
 
   app.on("before-quit", () => {
+    if (orphanTimer) clearInterval(orphanTimer);
+    orphanTimer = null;
     void agent?.dispose();
     agent = null;
     coach?.dispose();

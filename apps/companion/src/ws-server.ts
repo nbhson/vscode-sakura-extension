@@ -35,6 +35,12 @@ export interface CompanionServerHandle {
   broadcast(m: AnyMsg): void;
   onMessage(cb: (m: AnyMsg, reply: (m: AnyMsg) => void) => void): void;
   clientCount(): number;
+  /**
+   * Mốc thời gian (ms epoch) lần cuối còn client ĐÃ XÁC THỰC; 0 = chưa từng có.
+   * Orphan guard ở main.ts so mốc này với now để tự thoát khi extension chết
+   * mà không kịp gửi `companion.quit`.
+   */
+  lastAuthedAt(): number;
   close(): Promise<void>;
 }
 
@@ -92,6 +98,8 @@ export async function startCompanionServer(
 
   const clients = new Map<WebSocket, Client>();
   let messageCb: ((m: AnyMsg, reply: (m: AnyMsg) => void) => void) | null = null;
+  /** Mốc cuối còn client đã xác thực — xem `CompanionServerHandle.lastAuthedAt`. */
+  let lastAuthedAt = 0;
 
   const send = (ws: WebSocket, m: AnyMsg) => {
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
@@ -125,6 +133,7 @@ export async function startCompanionServer(
           return;
         }
         client.authed = true;
+        lastAuthedAt = Date.now();
         clearTimeout(helloTimer);
         send(ws, msg("hello.ack", "companion", { companionVersion: version, protocol: PROTOCOL_VERSION }));
         send(ws, msg("status", "companion", { state: "idle", overlayVisible: true, port }));
@@ -160,6 +169,7 @@ export async function startCompanionServer(
         clients.delete(ws);
         continue;
       }
+      lastAuthedAt = now; // client authed còn sống (heartbeat 5s) → gia hạn orphan guard
       send(ws, msg("ping", "companion", {} as never));
     }
   }, HEARTBEAT_INTERVAL_MS);
@@ -175,6 +185,9 @@ export async function startCompanionServer(
     },
     clientCount() {
       return clients.size;
+    },
+    lastAuthedAt() {
+      return lastAuthedAt;
     },
     async close() {
       clearInterval(heartbeat);

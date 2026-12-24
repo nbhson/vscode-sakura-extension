@@ -63,6 +63,12 @@ Tất cả thay đổi đáng chú ý của CodePet. Format theo [Keep a Changel
   `DESIGN.md`, `ANIMATION.md`, `PLAN.md` (M1–M8), `SETUP.md`, `TASKS/BACKLOG.md`.
 
 ### Fixed
+- 👻 **Companion mồ côi**: tắt VS Code rồi mà pet vẫn đứng trên màn hình — companion spawn
+  `detached` (sống qua reload window), đường báo tử duy nhất là frame `companion.quit` lúc
+  extension dispose; VS Code bị kill đột ngột thì frame rớt ⇒ process sống mãi. Thêm **orphan
+  guard** phía companion: bản packaged mà 120s liên tục không có client xác thực nào
+  (`ws-server.lastAuthedAt()`, mốc không reset khi client rời đi) ⇒ tự `app.quit()`.
+  `CODEPET_STANDALONE=1` tắt guard (demo không cần VS Code). +1 test regression.
 - 🧠 AI brain: `command.settings` bán phần (bounds watcher chỉ gửi `vscodeBounds`) không còn
   làm tắt AI brain — `configure(undefined)` = giữ nguyên, `null`/`enabled:false` mới là tắt.
 - 🧠 LLM transport mặc định chuyển từ Electron `fetch` sang **`node:https`**: fetch trong

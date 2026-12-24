@@ -173,6 +173,8 @@ User saves file
 
 Heartbeat 2 chiều 5s. Mất heartbeat phía extension → Sakura chuyển `idle` + bubble "VS Code ẩn rồi hả?". Companion crash → extension detect disconnect, retry spawn tối đa 3 lần.
 
+**Orphan guard** (bug thật 2026-12-24): companion spawn `detached` để sống qua reload window, nên nếu extension host bị kill đột ngột (tắt VS Code nhanh/crash) thì frame `companion.quit` lúc dispose có thể rớt → companion mồ côi sống mãi trên màn hình. Lưới an toàn: bản packaged (`app.isPackaged`) kiểm tra mỗi 30s — nếu `max(serverStartedAt, lastAuthedAt)` cách hiện tại >120s (không client xác thực nào, kể cả chưa từng có) thì tự `app.quit()`. `ws-server` duy trì `lastAuthedAt()` (set khi hello.ack + gia hạn mỗi heartbeat 5s, KHÔNG reset khi disconnect). `CODEPET_STANDALONE=1` tắt guard cho kịch bản demo không VS Code. Grace 120s ≫ nhịp reconnect ≤15s nên reload window không kích hoạt.
+
 ## 7. Settings surface (VS Code)
 
 ```

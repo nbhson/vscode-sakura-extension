@@ -91,3 +91,38 @@ describe("ws-server messaging", () => {
     ws.close();
   });
 });
+
+describe("ws-server lastAuthedAt (orphan guard)", () => {
+  it("REGRESSION: 0 khi chưa ai auth; >0 sau hello.ack; giữ nguyên mốc khi client rời đi", async () => {
+    // Bug thật 2026-12-24: tắt VS Code đột ngột → frame companion.quit rớt →
+    // companion mồ côi sống mãi. main.ts watchdog cần mốc "lần cuối còn client
+    // xác thực" để tự thoát sau 120s vắng khách.
+    const s2 = await startCompanionServer({ preferPort: 0, writePortFile: false });
+    try {
+      expect(s2.lastAuthedAt()).toBe(0); // chưa từng có client auth
+      const ws = new WebSocket(`ws://127.0.0.1:${s2.port}`);
+      await new Promise<void>((res) => ws.on("open", () => res()));
+      ws.send(
+        JSON.stringify(
+          msg("hello", "extension", { token: s2.token, extVersion: "0.1.0", vscodeVersion: "1.96", platform: "win32" }),
+        ),
+      );
+      await new Promise<void>((res) =>
+        ws.on("message", (d) => {
+          const p = parseMsg(String(d));
+          if (p.ok && p.msg.type === "hello.ack") res();
+        }),
+      );
+      const atAuth = s2.lastAuthedAt();
+      expect(atAuth).toBeGreaterThan(0);
+      // Client disconnect (VS Code bị kill) → mốc KHÔNG reset về 0 — watchdog
+      // đo "đã bao lâu kể từ lần cuối còn khách" bằng chính mốc này.
+      ws.close();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(s2.clientCount()).toBe(0);
+      expect(s2.lastAuthedAt()).toBe(atAuth);
+    } finally {
+      await s2.close();
+    }
+  });
+});
